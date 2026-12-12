@@ -1,0 +1,66 @@
+.connection-banner-stack {
+  display: grid;
+  gap: 8px;
+  width: min(1180px, calc(100% - 32px));
+  margin: 12px auto 0;
+}
+
+.connection-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--c-ef4444-a250);
+  background: var(--c-ef4444-a060);
+  color: var(--c-b91c1c);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.connection-banner.is-action {
+  border-color: var(--c-d97706-a300);
+  background: var(--c-d97706-a070);
+  color: var(--c-92400e);
+}
+
+.connection-banner-text {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  min-width: 0;
+}
+
+.connection-banner-text strong {
+  font-weight: 700;
+}
+
+.connection-banner-text span {
+  color: var(--color-text-muted, var(--c-70706d));
+}
+
+.connection-banner.is-action .connection-banner-text span {
+  color: inherit;
+}
+
+.connection-banner .button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.connection-banner-close {
+  display: inline-flex;
+  padding: 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.connection-banner-close:hover {
+  background: var(--c-000000-a060);
+}
