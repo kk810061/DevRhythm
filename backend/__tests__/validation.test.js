@@ -6,10 +6,6 @@ vi.mock("../src/models/User.js", async (importOriginal) => {
   const { fakeModel } = await import("./helpers/fakeModels.js");
   return { User: fakeModel((await importOriginal()).User) };
 });
-vi.mock("../src/models/Application.js", async (importOriginal) => {
-  const { fakeModel } = await import("./helpers/fakeModels.js");
-  return { Application: fakeModel((await importOriginal()).Application) };
-});
 vi.mock("../src/models/GrowthLog.js", async (importOriginal) => {
   const { fakeModel } = await import("./helpers/fakeModels.js");
   return { GrowthLog: fakeModel((await importOriginal()).GrowthLog) };

@@ -279,7 +279,7 @@ export function CalendarPage() {
             <option value="All">All Categories</option>
             <option value="Contest">Coding Contests</option>
             <option value="Hackathon">Hackathons</option>
-            <option value="Deadline">Application Deadlines</option>
+            <option value="Deadline">Submission Deadlines</option>
           </select>
 
           <button
@@ -724,7 +724,7 @@ export function CalendarPage() {
                     >
                       <option value="Contest">Coding Contest</option>
                       <option value="Hackathon">Hackathon</option>
-                      <option value="Deadline">Application Deadline</option>
+                      <option value="Deadline">Submission Deadline</option>
                       <option value="Workshop">Workshop</option>
                     </select>
                   </div>

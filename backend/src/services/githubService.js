@@ -3,7 +3,7 @@ const CACHE_TTL_MS = 3 * 60 * 1000;
 
 const API_HEADERS = {
   Accept: "application/vnd.github.v3+json",
-  "User-Agent": "OpportunityOS/1.0 (Developer Portfolio Platform; https://opportunity-os.local)",
+  "User-Agent": "DevRhythm/1.0 (Developer Stats Dashboard)",
 };
 
 const BROWSER_HEADERS = {

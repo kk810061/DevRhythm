@@ -21,7 +21,7 @@ export function AppShell({ navigation, activePage, onNavigate, children }) {
         .join("")
         .slice(0, 2)
         .toUpperCase()
-    : "OP";
+    : "DR";
   const profileImage = profile.profileImage || user?.profileImage;
 
   return (
@@ -43,7 +43,7 @@ export function AppShell({ navigation, activePage, onNavigate, children }) {
 
         <nav className="site-nav-main" aria-label="Main navigation">
           {navigation.map(({ id, label, icon: Icon, badge }) => {
-            const isCurrent = (activePage === "opportunities" || activePage === "applications" ? "career" : activePage) === id;
+            const isCurrent = activePage === id;
             return (
               <button
                 key={id}

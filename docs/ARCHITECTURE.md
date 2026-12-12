@@ -4,12 +4,12 @@
 
 The application uses JavaScript ES modules throughout. The frontend is React with Vite and JSX; `src/app` composes the app, `src/features` contains product pages, `src/shared` contains reusable components, state, and services, and `src/styles` contains CSS. The backend is an Express API on Node.js. It stores all user data in MongoDB through Mongoose; when the database is unreachable, database-backed routes return `503 DB_UNAVAILABLE` instead of falling back to local data.
 
-The current checkout includes inherited opportunity and application scaffolding alongside the practice and growth UI. These modules are part of the existing codebase; they do not define the product's future scope. Product work is directed toward DevRhythm, a multi-platform coding activity and streak analyzer. Changes to remove or replace existing modules are separate implementation work, not part of this documentation update.
+DevRhythm is a multi-platform coding activity and streak analyzer: it brings a developer's stats from every supported platform together into one cumulative view.
 
 ```text
 src/
   app/                 application composition and navigation
-  features/            dashboard, growth, calendar, settings, and inherited modules
+  features/            dashboard, growth, calendar, profile, and auth
   shared/
     components/        reusable UI and application shell
     context/           shared application state

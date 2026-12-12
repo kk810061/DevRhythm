@@ -8,7 +8,7 @@ connectDB().catch((error) => {
 
 try {
   const server = app.listen(PORT, () => {
-    console.info(`[OpportunityOS Backend] Server listening on http://localhost:${PORT}`);
+    console.info(`[DevRhythm Backend] Server listening on http://localhost:${PORT}`);
   });
   server.on("error", (error) => {
     console.error("Could not start the API server:", error);

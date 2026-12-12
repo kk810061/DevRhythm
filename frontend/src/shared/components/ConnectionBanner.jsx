@@ -17,7 +17,7 @@ export function ConnectionBanner() {
   } else if (connection.api === "online" && connection.database === false) {
     problem = {
       title: "Database not connected",
-      message: "Sign-in, your profile, applications and saved activity are unavailable until the database is back.",
+      message: "Sign-in, your profile and saved activity are unavailable until the database is back.",
     };
   }
 

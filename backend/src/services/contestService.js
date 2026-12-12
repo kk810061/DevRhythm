@@ -187,7 +187,7 @@ export function getGeeksforGeeksContests() {
         link: "https://practice.geeksforgeeks.org/events/rec/gfg-weekly-coding-contest",
         status: "Upcoming",
         description:
-          "3 DSA challenges rated for GeeksforGeeks overall leaderboard. Helps prepare for technical interviews.",
+          "3 DSA challenges rated for GeeksforGeeks overall leaderboard.",
         tags: ["GeeksforGeeks", "DSA", "Rated", "Weekly"],
         isReminderSet: false,
       });

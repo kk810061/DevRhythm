@@ -1,9 +1,7 @@
 import {
-  BriefcaseBusiness,
   CalendarDays,
   LayoutDashboard,
 } from "lucide-react";
-import { CareerPage } from "../features/career";
 import { CalendarPage } from "../features/calendar";
 import { DashboardPage } from "../features/dashboard";
 import { AuthPage } from "../features/auth";
@@ -28,24 +26,19 @@ function AppContent() {
   const navigation = [
     { id: "overview", label: "Overview", icon: LayoutDashboard },
     { id: "calendar", label: "Contests & Events", icon: CalendarDays },
-    { id: "career", label: "Career & Pipeline", icon: BriefcaseBusiness },
   ];
 
   if (activePage === "auth") {
     return <AuthPage onClose={closeAuthPage} />;
   }
 
-  const knownPages = ["overview", "career", "applications", "calendar", "profile"];
+  const knownPages = ["overview", "calendar", "profile"];
   if (!knownPages.includes(activePage)) {
     return <NotFoundPage />;
   }
 
   const renderActivePage = () => {
     switch (activePage) {
-      case "career":
-        return <CareerPage />;
-      case "applications":
-        return <CareerPage />;
       case "calendar":
         return <CalendarPage />;
       case "profile":

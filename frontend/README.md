@@ -1,6 +1,6 @@
-# OpportunityOS Frontend
+# DevRhythm Frontend
 
-Vite + React single page application with modern UI components, competitive programming profile analytics, contest calendars, application tracking, and growth dashboards.
+Vite + React single page application with modern UI components, competitive programming profile analytics, contest calendars, and growth dashboards.
 
 ## Architecture
 

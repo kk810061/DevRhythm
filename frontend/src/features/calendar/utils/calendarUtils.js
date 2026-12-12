@@ -117,7 +117,7 @@ export const EVENT_CATEGORY_CONFIG = {
     borderAlpha: "rgba(52, 211, 153, 0.35)",
   },
   Deadline: {
-    label: "Application Deadline",
+    label: "Submission Deadline",
     dotColor: "#fbbf24",
     tagClass: "tag-deadline",
     bgAlpha: "rgba(251, 191, 36, 0.14)",

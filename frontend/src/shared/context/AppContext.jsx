@@ -22,12 +22,6 @@ import { fetchLiveLeetCodeStats, fetchDailyChallenge } from "../services/leetcod
 import { fetchLiveGitHubStats } from "../services/githubService.js";
 import { fetchLiveCodeforcesStats } from "../services/codeforcesService.js";
 import { fetchLiveContests } from "../services/contestClientService.js";
-import {
-  fetchApplications,
-  createRemoteApplication,
-  updateRemoteApplication,
-  deleteRemoteApplication,
-} from "../services/applicationService.js";
 
 const AppContext = createContext(undefined);
 
@@ -48,7 +42,7 @@ function getPageFromUrl() {
     window.history.replaceState({ page: "profile" }, "", "/profile");
     return "profile";
   }
-  const validPages = ["overview", "career", "applications", "calendar", "profile", "auth"];
+  const validPages = ["overview", "calendar", "profile", "auth"];
   return validPages.includes(path) ? path : "404";
 }
 
@@ -58,9 +52,7 @@ const EMPTY_PROFILE = {
   university: "",
   degree: "",
   gradYear: "",
-  targetRoles: [],
   skills: [],
-  resumeSummary: "",
   platformHandles: { leetcode: "", codeforces: "", codechef: "", geeksforgeeks: "", gfg: "", github: "" },
   profileImage: "",
 };
@@ -94,16 +86,10 @@ function profileFromUser(user) {
     university: user.university || "",
     degree: user.degree || "",
     gradYear: user.gradYear || "",
-    targetRoles: user.targetRoles || [],
     skills: user.skills || [],
-    resumeSummary: user.resumeSummary || "",
     platformHandles: { ...EMPTY_PROFILE.platformHandles, ...(user.platformHandles || {}) },
     profileImage: user.profileImage || "",
   };
-}
-
-function normalizeApplication(app) {
-  return { ...app, id: String(app._id || app.id) };
 }
 
 export function AppProvider({ children }) {
@@ -144,9 +130,6 @@ export function AppProvider({ children }) {
   const closeAuthPage = () => setActivePage(authReturnPage);
 
   const [profile, setProfile] = useState(EMPTY_PROFILE);
-  const [applications, setApplications] = useState([]);
-  const [applicationsError, setApplicationsError] = useState("");
-  const [isApplicationsLoading, setIsApplicationsLoading] = useState(false);
   const [growthStats, setGrowthStats] = useState(EMPTY_GROWTH_STATS);
   const [contests, setContests] = useState([]);
   const [contestsError, setContestsError] = useState("");
@@ -221,24 +204,6 @@ export function AppProvider({ children }) {
     return null;
   };
 
-  const refreshApplications = async () => {
-    if (!getStoredToken()) {
-      setApplications([]);
-      setApplicationsError("");
-      return;
-    }
-    setIsApplicationsLoading(true);
-    try {
-      const list = await fetchApplications();
-      setApplications(list.map(normalizeApplication));
-      setApplicationsError("");
-    } catch (err) {
-      setApplicationsError(err.message);
-    } finally {
-      setIsApplicationsLoading(false);
-    }
-  };
-
   const loadGrowthLogs = async () => {
     try {
       const logs = await fetchGrowthLogs();
@@ -267,7 +232,6 @@ export function AppProvider({ children }) {
     setProfile(profileFromUser(sessionUser));
     setGrowthStats({ ...EMPTY_GROWTH_STATS, ...(sessionUser.growth || {}) });
     applyCalendar(sessionUser.calendar);
-    refreshApplications();
     loadGrowthLogs();
     const handles = sessionUser.platformHandles;
     if (handles && Object.values(handles).some(Boolean)) {
@@ -278,8 +242,6 @@ export function AppProvider({ children }) {
   const resetUserState = () => {
     setUser(null);
     setProfile(EMPTY_PROFILE);
-    setApplications([]);
-    setApplicationsError("");
     setGrowthStats(EMPTY_GROWTH_STATS);
     setCustomEvents([]);
     setReminderIds([]);
@@ -320,7 +282,6 @@ export function AppProvider({ children }) {
     if (contestsError || contests.length === 0) refreshLiveContests();
     if (dailyChallengeError || !dailyChallenge) refreshDailyChallenge();
     if (next.database && !user && getStoredToken()) restoreSession();
-    else if (next.database && user && applicationsError) refreshApplications();
   };
 
   useEffect(() => {
@@ -380,32 +341,6 @@ export function AppProvider({ children }) {
     }
     return savedUser;
   }, { rethrow: true });
-
-  const createManualApplication = (appData) => runAction(async () => {
-    requireUser();
-    const saved = await createRemoteApplication(appData);
-    setApplications((prev) => [normalizeApplication(saved), ...prev]);
-    return saved;
-  }, { rethrow: true });
-
-  const updateApplicationFields = (id, fields) => runAction(async () => {
-    requireUser();
-    if (!id || String(id) === "undefined") return null;
-    const saved = await updateRemoteApplication(id, fields);
-    setApplications((prev) =>
-      prev.map((app) => (app.id === String(id) ? normalizeApplication(saved) : app)),
-    );
-    return saved;
-  });
-
-  const updateApplicationStatus = (id, status) => updateApplicationFields(id, { status });
-  const updateApplicationNotes = (id, notes) => updateApplicationFields(id, { notes });
-
-  const deleteApplication = (id) => runAction(async () => {
-    requireUser();
-    await deleteRemoteApplication(id);
-    setApplications((prev) => prev.filter((app) => app.id !== String(id)));
-  });
 
   const setDailyGoal = (goal) => runAction(async () => {
     requireUser();
@@ -986,14 +921,6 @@ function mergeLiveEventsIntoAnnualActivity(currentAnnual = [], incomingEvents = 
         logout,
         profile,
         updateProfile,
-        applications,
-        applicationsError,
-        isApplicationsLoading,
-        refreshApplications,
-        createManualApplication,
-        updateApplicationStatus,
-        updateApplicationNotes,
-        deleteApplication,
         growthStats,
         setDailyGoal,
         syncCodeChefData,

@@ -2,7 +2,7 @@
 
 **Your coding practice, in full view.**
 
-DevRhythm brings coding activity, practice streaks, contest schedules, and application tracking into one developer dashboard. Connect public profiles from coding platforms, inspect practice trends, and keep your career pipeline alongside your progress.
+DevRhythm brings your coding activity, practice streaks, and contest schedules from every platform into one cumulative developer dashboard. Connect public profiles from coding platforms and see all your stats and practice trends in one place.
 
 **Live demo:** https://full-stack-development-sigma-two.vercel.app
 
@@ -16,7 +16,7 @@ DevRhythm brings coding activity, practice streaks, contest schedules, and appli
 - **Bring platform profiles together.** Look up public profiles on LeetCode, Codeforces, CodeChef, GeeksforGeeks, and GitHub.
 - **Explore your activity.** Inspect platform metrics, practice trends, 365-day Skyline visualization, and streak health in the dashboard.
 - **Keep up with events.** Browse coding contests, hackathons, workshops, and deadlines in the calendar.
-- **Organize your career search.** Track applications through their stages and maintain a profile with your skills and platform handles.
+- **Manage your profile.** Keep your skills and platform handles in one place so every stat stays in sync.
 - **Log practice.** Record activity against a supported platform and follow your consistency over time.
 
 > **Data note:** Platform and contest information depends on each provider's public endpoints and availability. The interface also includes sample data so that the product can be explored without connecting every service. Treat retrieved metrics as provider data, not as a guarantee of identical coverage across platforms.
@@ -27,9 +27,9 @@ DevRhythm brings coding activity, practice streaks, contest schedules, and appli
 |---|
 | ![Overview dashboard](docs/screenshots/overview-headless.png) |
 
-| Contests and events | Career pipeline |
-|---|---|
-| ![Contests and events calendar](docs/screenshots/calendar-headless.png) | ![Applications pipeline](docs/screenshots/career-headless.png) |
+| Contests and events |
+|---|
+| ![Contests and events calendar](docs/screenshots/calendar-headless.png) |
 
 | Profile | Sign in |
 |---|---|
@@ -105,13 +105,6 @@ sequenceDiagram
 ```mermaid
 erDiagram
   USER ||--o{ GROWTH_LOG : records
-  USER ||--o{ APPLICATION : tracks
-  OPPORTUNITY {
-    string title
-    string company
-    string deadline
-    string sourceUrl
-  }
   USER {
     string name
     string email
@@ -123,15 +116,9 @@ erDiagram
     string platform
     number problemsSolved
   }
-  APPLICATION {
-    string role
-    string company
-    string status
-    string opportunityId
-  }
 ```
 
-`Application.opportunityId` is stored as a string; it is not a MongoDB reference to `Opportunity`. See the editable [architecture](docs/diagrams/architecture.md), [workflow](docs/diagrams/workflow.md), [data-flow](docs/diagrams/data-flow.md), [module-interaction](docs/diagrams/module-interaction.md), [authentication](docs/diagrams/authentication.md), and [database ER](docs/diagrams/database-er.md) diagrams.
+See the editable [architecture](docs/diagrams/architecture.md), [workflow](docs/diagrams/workflow.md), [data-flow](docs/diagrams/data-flow.md), [module-interaction](docs/diagrams/module-interaction.md), [authentication](docs/diagrams/authentication.md), and [database ER](docs/diagrams/database-er.md) diagrams.
 
 ## Tech stack
 
@@ -154,7 +141,7 @@ npm run dev
 
 The development command starts the frontend at `http://localhost:5173` and the API at `http://localhost:5000`. The API health endpoint is `http://localhost:5000/api/health`. Vite proxies `/api` requests to the local API.
 
-MongoDB is required for accounts, profiles, applications and activity. The API still starts without it: `/api/health` reports `database: false`, database-backed routes answer `503` with code `DB_UNAVAILABLE`, and the app shows a "Database not connected" banner. Live contests and the LeetCode daily challenge do not need the database. Do not use production credentials or data for local development.
+MongoDB is required for accounts, profiles and activity. The API still starts without it: `/api/health` reports `database: false`, database-backed routes answer `503` with code `DB_UNAVAILABLE`, and the app shows a "Database not connected" banner. Live contests and the LeetCode daily challenge do not need the database. Do not use production credentials or data for local development.
 
 Run only one process with `npm run dev:client` (or `npm run dev:frontend`) and `npm run server` (or `npm run dev:backend`) in separate terminals.
 
@@ -175,12 +162,6 @@ Run only one process with `npm run dev:client` (or `npm run dev:frontend`) and `
 | `GET` | `/platforms/gfg/:handle` | Public | Fetch a GeeksforGeeks profile |
 | `GET` | `/platforms/github/:handle` | Public | Fetch a GitHub profile |
 | `GET` | `/contests` | Public | Retrieve contest and event data |
-| `GET` | `/opportunities` | Public | List opportunities |
-| `GET` | `/opportunities/:id` | Public | Retrieve an opportunity |
-| `GET` | `/applications` | JWT | List your applications |
-| `POST` | `/applications` | JWT | Create an application (input is validated) |
-| `PATCH`, `PUT` | `/applications/:id` | JWT | Update one of your applications |
-| `DELETE` | `/applications/:id` | JWT | Delete one of your applications |
 | `GET` | `/health` | Public | Check API and database status |
 
 Platform profile endpoints accept `?force=true` to bypass a fresh in-memory cache entry when supported by the adapter. External providers may impose their own limits or change availability.
@@ -189,8 +170,6 @@ Platform profile endpoints accept `?force=true` to bypass a fresh in-memory cach
 
 - **User** stores account credentials (hashed), profile details, and public platform handles.
 - **GrowthLog** records a user's activity date, platform, count, and optional notes.
-- **Opportunity** stores role and event listing details.
-- **Application** stores a user's role-tracking entry, status, dates, and notes.
 - **MongoDB** is the only persistent store. The user record also holds the daily goal, streak and custom calendar events/reminders.
 - The browser stores only the sign-in token. Platform statistics are fetched live from each platform on every load; nothing else is cached, and no sample data is shown when a request fails.
 
@@ -220,7 +199,7 @@ api/
 backend/
   src/
     config/                Environment and MongoDB connection
-    controllers/           Authentication, growth, platform, and career handlers
+    controllers/           Authentication, growth, platform, and contest handlers
     middleware/            Authentication, rate limiting, and error handling
     models/                Mongoose schemas
     routes/                Express route modules
@@ -228,7 +207,7 @@ backend/
 frontend/
   src/
     app/                   Application composition and navigation
-    features/              Dashboard, calendar, applications, profile, auth
+    features/              Dashboard, calendar, profile, auth
     shared/
       components/          Reusable UI and application shell
       context/             Shared state and lifecycle

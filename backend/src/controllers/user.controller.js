@@ -7,7 +7,7 @@ export async function updateProfile(req, res) {
       ? req.body
       : {};
     const updates = {};
-    const stringLimits = { name: 80, email: 254, university: 120, degree: 120, gradYear: 4, resumeSummary: 1000 };
+    const stringLimits = { name: 80, email: 254, university: 120, degree: 120, gradYear: 4 };
 
     for (const [field, maxLength] of Object.entries(stringLimits)) {
       if (typeof body[field] !== "string") continue;
@@ -38,7 +38,7 @@ export async function updateProfile(req, res) {
       updates.profileImage = body.profileImage;
     }
 
-    for (const field of ["skills", "targetRoles"]) {
+    for (const field of ["skills"]) {
       if (body[field] === undefined) continue;
       const isValidList = Array.isArray(body[field])
         && body[field].length <= 30
