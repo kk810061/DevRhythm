@@ -31,7 +31,9 @@ export async function updateProfile(req, res) {
     }
 
     if (typeof body.profileImage === "string") {
-      const isValidImage = /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(body.profileImage);
+      // Either an uploaded image, or "avatar:1" to "avatar:14" for a built-in avatar.
+      const isValidImage = /^avatar:(?:1[0-4]|[1-9])$/.test(body.profileImage)
+        || /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(body.profileImage);
       if (body.profileImage.length > 240_000 || (body.profileImage && !isValidImage)) {
         return res.status(400).json({ error: "Profile image must be a JPEG, PNG, or WebP under 170 KB." });
       }

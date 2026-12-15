@@ -552,6 +552,8 @@ export const GridScan = ({
     let last = 0;
     let visible = true;
     let leaveTimer = 0;
+    // Between auto sweeps nothing needs drawing, so the loop sleeps until the next sweep is due.
+    let sweepTimer = 0;
 
     const roomSize = () => {
       const s = settingsRef.current;
@@ -799,11 +801,42 @@ export const GridScan = ({
         settling ||
         hover.strength > 0.002 ||
         (s.points && !reduce && scan.alpha > 0);
-      if (busy) raf = requestAnimationFrame(frame);
+      // Waiting for the next auto sweep with no one interacting: stop drawing until it is due.
+      const idleWait =
+        busy &&
+        scan.waiting &&
+        s.autoScan &&
+        !reduce &&
+        introClock >= 1 &&
+        pings.length === 0 &&
+        hover.strength <= 0.002 &&
+        !look.held &&
+        !(s.interactive && pointer.inside) &&
+        Math.abs(eye.tf - eye.f) < 1e-3;
+      if (idleWait) {
+        const remaining = Math.max(0, s.delay - (time - scan.start));
+        last = 0;
+        window.clearTimeout(sweepTimer);
+        sweepTimer = window.setTimeout(() => {
+          sweepTimer = 0;
+          time += remaining; // the clock stood still while asleep
+          wake();
+        }, remaining * 1000);
+      } else if (busy) raf = requestAnimationFrame(frame);
       else last = 0;
     };
 
-    function wake() {
+    function wake(fromRender) {
+      if (sweepTimer) {
+        // A re-render during the nap only needs one redraw for any new colours.
+        if (fromRender === true) {
+          draw();
+          return;
+        }
+        // Woken early (pointer, resize): drop the nap; the wait then finishes in real frames.
+        window.clearTimeout(sweepTimer);
+        sweepTimer = 0;
+      }
       if (!raf && visible && !document.hidden) raf = requestAnimationFrame(frame);
     }
 
@@ -916,6 +949,7 @@ export const GridScan = ({
     return () => {
       cancelAnimationFrame(raf);
       window.clearTimeout(leaveTimer);
+      window.clearTimeout(sweepTimer);
       wakeRef.current = null;
       headRef.current = null;
       resizeObserver.disconnect();
@@ -935,7 +969,7 @@ export const GridScan = ({
   }, []);
 
   useEffect(() => {
-    wakeRef.current?.();
+    wakeRef.current?.(true);
   });
 
   useEffect(() => {

@@ -601,20 +601,25 @@ h1, h2, h3, h4, h5, h6 { font-family: var(--font-heading); }
 /* ---------- Theme toggle ---------- */
 .site-nav-auth { gap: 10px; }
 .theme-toggle {
-  display: inline-grid; flex: 0 0 auto; width: 42px; height: 42px; place-items: center; padding: 0;
-  border: 1px solid var(--line); border-radius: 10px; color: var(--ink-body); background: var(--surface-card);
-  cursor: pointer; transition: color .18s ease, background .18s ease, border-color .18s ease;
+  display: inline-grid; flex: 0 0 auto; width: 36px; height: 36px; min-height: 0; place-items: center; padding: 0;
+  border: 0; border-radius: 0; color: var(--ink-body); background: none; box-shadow: none;
+  cursor: pointer; transition: color .18s ease, transform .3s ease;
 }
-.theme-toggle:hover { color: var(--ink-strong); background: var(--surface-sunken); border-color: var(--line-strong); }
+.theme-toggle:hover { color: var(--ink-strong); background: none; transform: rotate(-18deg); }
 
-/* Colours ease only while the theme is switching (theme.js adds the class briefly). */
-@media (prefers-reduced-motion: no-preference) {
-  html.theme-transition,
-  html.theme-transition *,
-  html.theme-transition *::before,
-  html.theme-transition *::after {
-    transition: color .2s ease, background-color .2s ease, border-color .2s ease, fill .2s ease, stroke .2s ease, box-shadow .2s ease !important;
-  }
+/* Theme switch: theme.js runs it as a view transition, so the whole page crossfades as one
+ * snapshot on the GPU instead of every element easing its own colours. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: .22s;
+  animation-timing-function: ease;
+}
+/* theme.js sets this for the instant of the switch, so only the crossfade animates. */
+html.theme-switching,
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: none !important;
 }
 
 /* ---------- Dark theme ----------
@@ -701,12 +706,22 @@ h1, h2, h3, h4, h5, h6 { font-family: var(--font-heading); }
 :root[data-theme="dark"] .dashboard-metric-card--highlight .dashboard-metric-sub { color: #a9b98f; }
 :root[data-theme="dark"] .dashboard-metric-card--highlight .dashboard-metric-val small { color: #c5d3a8; }
 :root[data-theme="dark"] .dashboard-metric-card--highlight .dashboard-metric-icon { background: #2a3a14; color: #d9f99d; }
+:root[data-theme="dark"] .dashboard-standing-nav { color: #a9b98f; }
+:root[data-theme="dark"] .dashboard-standing-stars { --star-opacity: 0.13; color: #d9f99d; }
+:root[data-theme="dark"] .dashboard-standing .dashboard-metric-breakdown { border-color: #3f5a1a; }
+:root[data-theme="dark"] .dashboard-standing .dashboard-metric-breakdown dt,
+:root[data-theme="dark"] .dashboard-standing .dashboard-metric-empty { color: #a9b98f; }
+:root[data-theme="dark"] .dashboard-standing .dashboard-metric-breakdown dd,
+:root[data-theme="dark"] .dashboard-standing .dashboard-metric-breakdown .dashboard-metric-breakdown-title { color: #ecfccb; }
+:root[data-theme="dark"] .dashboard-standing-nav button { background: #2a3a14; color: #d9f99d; }
+:root[data-theme="dark"] .dashboard-standing-nav button:hover { background: #3f5a1a; }
 :root[data-theme="dark"] .rhythm-metric-dark { background: #1f2a12; }
 :root[data-theme="dark"] .rhythm-metric-dark > strong { color: #ecfccb; }
 :root[data-theme="dark"] .rhythm-metric-dark > span,
 :root[data-theme="dark"] .rhythm-metric-dark > small { color: #a9b98f; }
 /* The GitHub mark is drawn in near-black; lighten it so it shows on dark cards. */
-:root[data-theme="dark"] img[src*="simpleicons.org/github/"] { filter: invert(.9); }
+/* Invert only the dark GitHub mark; the light one (github/f5f5f5) is already made for dark mode. */
+:root[data-theme="dark"] img[src*="simpleicons.org/github/"]:not([src*="github/f5f5f5"]) { filter: invert(.9); }
 
 /* The profile hero is already a dark navy card in light mode, so dark mode keeps its
    original colours instead of inverting them. */

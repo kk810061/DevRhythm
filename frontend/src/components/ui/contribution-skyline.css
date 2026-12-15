@@ -76,3 +76,38 @@
     transition: none;
   }
 }
+
+/* Hover panel: one small logo per platform used that day, with its count underneath. */
+.skyline-tip.skyline-tip {
+  padding: 10px 14px 12px;
+  text-align: center;
+}
+.skyline-tip-platforms {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  padding-top: 4px;
+}
+.skyline-tip-platform {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-width: 38px;
+  padding: 7px 8px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+}
+.skyline-tip-platform img {
+  display: block;
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+.skyline-tip-platform strong {
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.skyline-tip-platform-name { font-size: 10px; text-transform: capitalize; }

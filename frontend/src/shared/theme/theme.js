@@ -7,10 +7,9 @@ export const THEMES = ["light", "dark"];
 
 // Browser chrome colour per theme; keep in step with the inline script in index.html.
 const THEME_COLORS = { light: "#f7f7f5", dark: "#111211" };
-const TRANSITION_MS = 220;
-
 const listeners = new Set();
-let transitionTimer;
+// The theme a running crossfade is switching to; the DOM changes a frame later.
+let pendingTheme = null;
 
 const isTheme = (value) => THEMES.includes(value);
 
@@ -35,24 +34,39 @@ export function getInitialTheme() {
 
 export function getTheme() {
   if (typeof document === "undefined") return "light";
+  if (pendingTheme) return pendingTheme;
   const current = document.documentElement.dataset.theme;
   return isTheme(current) ? current : getInitialTheme();
 }
 
-export function applyTheme(theme, { animate = false } = {}) {
+function commitTheme(theme) {
+  pendingTheme = null;
   const root = document.documentElement;
-  if (animate) {
-    // Colours ease only while switching, so normal interactions keep their own timing.
-    // The CSS rule for this class sits behind prefers-reduced-motion: no-preference.
-    root.classList.add("theme-transition");
-    clearTimeout(transitionTimer);
-    transitionTimer = setTimeout(() => root.classList.remove("theme-transition"), TRANSITION_MS + 40);
-  }
+  // Hold every element's own transitions for the switch, so hover and press transitions don't
+  // also ease the new colours on top of the crossfade. Released two frames later.
+  root.classList.add("theme-switching");
+  const release = () => root.classList.remove("theme-switching");
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => requestAnimationFrame(release));
+  else setTimeout(release, 50);
   root.dataset.theme = theme;
   root.style.colorScheme = theme;
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute("content", THEME_COLORS[theme]);
   listeners.forEach((listener) => listener());
+}
+
+export function applyTheme(theme, { animate = false } = {}) {
+  const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+  if (animate && !reduce && typeof document.startViewTransition === "function") {
+    // The browser swaps the theme in one step and crossfades a snapshot of the old look into the
+    // new one on the GPU (timing in theme.css). Easing every element's colours instead meant
+    // hundreds of transitions and a full repaint on each frame, which made switching stutter.
+    pendingTheme = theme;
+    document.startViewTransition(() => commitTheme(theme));
+    return;
+  }
+  // No View Transitions support, or reduced motion: switch instantly.
+  commitTheme(theme);
 }
 
 export function setTheme(theme) {

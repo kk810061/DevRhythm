@@ -2271,9 +2271,14 @@ body {
 .site-brand { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 10px; padding: 0; border: 0; background: transparent; color: var(--c-edf2f4); font-size: 16px; font-weight: 750; letter-spacing: -0.035em; cursor: pointer; }
 .site-brand .brand-mark { flex: none; }
 .site-nav-main { display: flex; flex: 1 1 auto; min-width: 0; justify-content: center; }
-.site-pill-nav { flex: 1 1 auto; min-width: 0; justify-content: center; }
+.site-pill-nav { display: flex; flex: 1 1 auto; min-width: 0; justify-content: center; }
 .site-pill-nav .pill-nav__bar { flex: none; }
 .site-pill-nav .pill-nav__item { font-weight: 600; }
+/* The legacy bare nav rule stacks children in a column; PillNav lays out in a row. */
+.site-pill-nav .pill-nav { flex-direction: row; }
+.site-pill-nav .pill-nav__row { justify-content: flex-start; }
+/* Opaque menu panel so page content does not show through the folded menu. */
+.site-pill-nav .pill-nav__panel { background: var(--pn-solid); }
 .pill-nav-badge {
   display: inline-grid;
   min-width: 19px;
@@ -2292,10 +2297,14 @@ body {
 .site-nav-auth .user-profile-badge { display: flex; align-items: center; gap: 8px; }
 .site-nav-auth .user-profile-info { display: flex; align-items: center; gap: 10px; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
 .site-nav-auth .avatar-meta { display: flex; }
-.site-nav-auth .nav-profile-button { display: inline-flex; align-items: center; gap: 9px; min-height: 42px; padding: 5px 13px 5px 7px; border-radius: 999px; font-size: 12px; font-weight: 650; }
-.site-nav-auth .nav-profile-button .avatar { width: 30px; height: 30px; box-shadow: none; }
-.site-nav-auth .nav-profile-button[aria-current="page"] { border-color: var(--c-b6c798); background: var(--c-f1f5e8); }
+.site-nav-auth .nav-profile-button { display: inline-grid; place-items: center; width: 38px; height: 38px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+.site-nav-auth .nav-profile-button .avatar { width: 32px; height: 32px; box-shadow: 0 0 0 2px transparent; transition: box-shadow .18s ease; }
+.site-nav-auth .nav-profile-button:hover .avatar,
+.site-nav-auth .nav-profile-button[aria-current="page"] .avatar { box-shadow: 0 0 0 2px var(--c-ffffff), 0 0 0 3.5px var(--c-70706d); }
 
+@media (max-width: 1050px) {
+  .site-pill-nav { order: 3; width: 100%; flex: 1 0 100%; padding-bottom: 10px; }
+}
 @media (max-width: 900px) {
   .site-nav-shell { gap: 10px; padding-right: 14px; padding-left: 14px; }
   .site-nav-main, .site-pill-nav { justify-content: flex-start; }

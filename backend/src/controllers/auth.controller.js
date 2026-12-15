@@ -39,6 +39,8 @@ export async function register(req, res) {
         name: String(name).trim(),
         email: normalizedEmail,
         password: hashedPassword,
+        // Every new account starts with one of the 14 built-in cartoon avatars.
+        profileImage: `avatar:${1 + Math.floor(Math.random() * 14)}`,
         university: optionalText(university, 120),
         degree: optionalText(degree, 120),
         gradYear: /^\d{4}$/.test(String(gradYear ?? "")) ? String(gradYear) : "",

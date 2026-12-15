@@ -9,10 +9,10 @@
   ],
   "scripts": {
     "start": "node backend/src/server.js",
-    "dev": "concurrently -k -p \"[{name}]\" -n \"CLIENT,SERVER\" -c \"cyan.bold,magenta.bold\" \"npm --prefix frontend run dev\" \"node backend/src/server.js\"",
+    "dev": "concurrently -k -p \"[{name}]\" -n \"CLIENT,SERVER\" -c \"cyan.bold,magenta.bold\" \"npm --prefix frontend run dev\" \"node --watch backend/src/server.js\"",
     "dev:client": "npm --prefix frontend run dev",
     "dev:frontend": "npm --prefix frontend run dev",
-    "dev:backend": "node backend/src/server.js",
+    "dev:backend": "node --watch backend/src/server.js",
     "server": "node backend/src/server.js",
     "build": "npm --prefix frontend run build",
     "preview": "npm --prefix frontend run preview",

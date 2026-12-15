@@ -191,3 +191,54 @@ export async function getGfgProfile(handle, options = {}) {
 
   return data;
 }
+
+/* --------------------------- Problem of the Day --------------------------- */
+
+let potdCache = null;
+let potdCacheTime = 0;
+const POTD_CACHE_TTL = 30 * 60 * 1000;
+
+const isTodaysPotd = (potd) => Boolean(potd) && potd.date === new Date().toISOString().slice(0, 10);
+
+export function parseGfgPotd(raw) {
+  if (!raw?.problem_name || !raw?.problem_url) return null;
+  const date = String(raw.date || "").slice(0, 10) || new Date().toISOString().slice(0, 10);
+  const tags = Array.isArray(raw.tags?.topic_tags) ? raw.tags.topic_tags : [];
+  return {
+    id: `gfg-potd-${date}`,
+    title: raw.problem_name,
+    platform: "GeeksforGeeks",
+    difficulty: raw.difficulty || "Medium",
+    category: tags[0] || "Practice",
+    tags,
+    link: raw.problem_url,
+    date,
+    accuracy: typeof raw.accuracy === "number" ? raw.accuracy : null,
+    totalSubmissions: typeof raw.total_submissions === "number" ? raw.total_submissions : null,
+  };
+}
+
+/** Today's GeeksforGeeks Problem of the Day. */
+export async function getGfgProblemOfTheDay() {
+  const now = Date.now();
+  if (potdCache && isTodaysPotd(potdCache) && now - potdCacheTime < POTD_CACHE_TTL) {
+    return { success: true, data: potdCache };
+  }
+  try {
+    const res = await fetch("https://practiceapi.geeksforgeeks.org/api/vr/problems-of-day/problem/today/", {
+      headers: { "User-Agent": BROWSER_HEADERS["User-Agent"], Accept: "application/json" },
+      signal: AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined,
+    });
+    const potd = res.ok ? parseGfgPotd(await res.json().catch(() => null)) : null;
+    if (!potd) {
+      if (isTodaysPotd(potdCache)) return { success: true, data: potdCache };
+      return { success: false, error: "GeeksforGeeks did not return today's Problem of the Day." };
+    }
+    potdCache = potd;
+    potdCacheTime = now;
+    return { success: true, data: potd };
+  } catch (err) {
+    if (isTodaysPotd(potdCache)) return { success: true, data: potdCache };
+    return { success: false, error: `Could not reach GeeksforGeeks for today's problem: ${err.message}` };
+  }
+}

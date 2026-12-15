@@ -1,9 +1,11 @@
 import {
+  BarChart3,
   CalendarDays,
   LayoutDashboard,
 } from "lucide-react";
 import { CalendarPage } from "../features/calendar";
 import { DashboardPage } from "../features/dashboard";
+import { PlatformsPage } from "../features/platforms";
 import { AuthPage } from "../features/auth";
 import { ProfilePage } from "../features/profile";
 import { NotFoundPage } from "../features/notfound";
@@ -25,6 +27,7 @@ function AppContent() {
 
   const navigation = [
     { id: "overview", label: "Overview", icon: LayoutDashboard },
+    { id: "platforms", label: "Platform Stats", icon: BarChart3 },
     { id: "calendar", label: "Contests & Events", icon: CalendarDays },
   ];
 
@@ -32,13 +35,15 @@ function AppContent() {
     return <AuthPage onClose={closeAuthPage} />;
   }
 
-  const knownPages = ["overview", "calendar", "profile"];
+  const knownPages = ["overview", "platforms", "calendar", "profile"];
   if (!knownPages.includes(activePage)) {
     return <NotFoundPage />;
   }
 
   const renderActivePage = () => {
     switch (activePage) {
+      case "platforms":
+        return <PlatformsPage />;
       case "calendar":
         return <CalendarPage />;
       case "profile":

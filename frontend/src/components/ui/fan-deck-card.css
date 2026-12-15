@@ -1,0 +1,215 @@
+/* Fan Deck: a pile of cards that fans into an arc when you reach for it. */
+.fd {
+  --cw: 230px;
+  --ch: 300px;
+  --spread-x: 300px;
+  --spread-r: 30deg;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  outline: none;
+}
+
+.fd--paper {
+  --fd-card: #fffdf9;
+  --fd-ink: #1c1b18;
+  --fd-muted: #6f6c64;
+  --fd-edge: rgba(28, 27, 24, 0.1);
+  --fd-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 18px 36px -18px rgba(40, 30, 10, 0.35), 0 4px 10px -6px rgba(40, 30, 10, 0.2);
+  --fd-ctl: #ffffff;
+}
+
+.fd--night {
+  --fd-card: #1b1c20;
+  --fd-ink: #f3f3f1;
+  --fd-muted: #a3a29d;
+  --fd-edge: rgba(255, 255, 255, 0.09);
+  --fd-shadow: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 22px 40px -18px rgba(0, 0, 0, 0.85), 0 4px 12px -6px rgba(0, 0, 0, 0.6);
+  --fd-ctl: #232428;
+}
+
+.fd__hand {
+  position: relative;
+  /* Extra room on both sides: rotated outer cards swing past their own centre line. */
+  width: calc(var(--cw) + var(--spread-x) + 160px);
+  height: calc(var(--ch) + 150px);
+  touch-action: pan-y;
+}
+
+/* The button is the card's place in the hand and its hit area. */
+.fd__card {
+  position: absolute;
+  top: 110px;
+  left: 50%;
+  display: block;
+  width: var(--cw);
+  height: var(--ch);
+  margin-left: calc(var(--cw) / -2);
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  background: none;
+  color: var(--fd-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transform-origin: 50% 120%;
+  /* At rest: a loose pile, each deeper card nudged down and turned a little. */
+  transform: translateX(calc(var(--i) * 3px)) translateY(calc(var(--i) * 4px)) rotate(var(--r));
+  transition: transform 0.5s var(--ease);
+}
+
+.fd[data-open] .fd__card {
+  /* Fanned: spread on an arc by place in the pile. */
+  transform:
+    translateX(calc(var(--f) * var(--spread-x)))
+    translateY(calc(var(--a) * 34px))
+    rotate(calc(var(--f) * var(--spread-r)));
+}
+
+/* The face is what you see; it lifts and grows when pointed at. */
+.fd__face {
+  --lift: 0px;
+  --pop: 1;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--fd-edge);
+  border-radius: inherit;
+  background: var(--fd-card);
+  box-shadow: var(--fd-shadow);
+  box-sizing: border-box;
+  transform: translateY(var(--lift)) scale(var(--pop));
+  transform-origin: 50% 100%;
+  transition: transform 0.45s var(--ease), box-shadow 0.3s ease, border-color 0.3s ease;
+}
+
+.fd__card[data-over] .fd__face {
+  --lift: -96px;
+  --pop: 1;
+  border-color: color-mix(in srgb, var(--tint) 55%, var(--fd-edge));
+  box-shadow: var(--fd-shadow), 0 0 0 3px color-mix(in srgb, var(--tint) 22%, transparent), 0 30px 50px -24px color-mix(in srgb, var(--tint) 45%, transparent);
+}
+
+.fd__card[data-lift] .fd__face {
+  --lift: -150px;
+  transition-duration: 0.28s;
+}
+
+.fd__card:focus-visible {
+  outline: none;
+}
+
+.fd__card:focus-visible .fd__face {
+  outline: 2px solid var(--tint);
+  outline-offset: 3px;
+}
+
+.fd__art {
+  position: relative;
+  display: grid;
+  width: 100%;
+  height: 62%;
+  flex: none;
+  place-items: center;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 90% at 50% 40%, color-mix(in srgb, var(--tint) 30%, transparent), transparent 70%),
+    linear-gradient(160deg, color-mix(in srgb, var(--tint) 18%, var(--fd-card)), color-mix(in srgb, var(--tint) 6%, var(--fd-card)));
+  border-bottom: 1px solid var(--fd-edge);
+}
+
+.fd__art img,
+.fd__art svg {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.fd__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+  padding: 14px 16px 16px;
+}
+
+.fd__meta {
+  color: var(--fd-muted);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.fd__title {
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+}
+
+.fd__blurb {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--fd-muted);
+  font-size: 12px;
+  line-height: 1.4;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.fd__ctl {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--fd-muted);
+  font-size: 12px;
+}
+
+.fd__ctl button {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--fd-edge);
+  border-radius: 999px;
+  background: var(--fd-ctl);
+  color: var(--fd-ink);
+  font: inherit;
+  cursor: pointer;
+  transition: transform 0.2s ease;
+}
+
+.fd__ctl button:hover {
+  transform: translateY(-1px);
+}
+
+.fd__ctl span {
+  min-width: 140px;
+  text-align: center;
+}
+
+.fd[data-motion="reduced"] .fd__card,
+.fd[data-motion="reduced"] .fd__face {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fd__card,
+  .fd__face {
+    transition: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .fd {
+    --cw: 190px;
+    --ch: 250px;
+    --spread-x: 150px;
+    --spread-r: 22deg;
+  }
+}

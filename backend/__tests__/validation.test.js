@@ -60,6 +60,14 @@ describe("Profile update validation", () => {
     expect(res.data.user.password).toBe(undefined);
   });
 
+  it("starts with a built-in avatar and can switch to another", async () => {
+    const me = await call("/api/auth/me");
+    expect(me.data.user.profileImage).toMatch(/^avatar:(?:1[0-4]|[1-9])$/);
+    const res = await call("/api/user/profile", { method: "PUT", body: { profileImage: "avatar:14" } });
+    expect(res.status).toBe(200);
+    expect(res.data.user.profileImage).toBe("avatar:14");
+  });
+
   it("rejects bad email, year, handle, image and oversized lists", async () => {
     const bad = [
       { email: "not-an-email" },
@@ -67,6 +75,7 @@ describe("Profile update validation", () => {
       { name: "x".repeat(81) },
       { platformHandles: { github: "bad handle!" } },
       { profileImage: "data:image/gif;base64,AAAA" },
+      { profileImage: "avatar:15" },
       { skills: Array.from({ length: 31 }, (_, i) => `skill-${i}`) },
     ];
     for (const body of bad) {

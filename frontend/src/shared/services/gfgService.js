@@ -45,3 +45,17 @@ export async function fetchLiveGfgStats(handle, options = {}) {
     };
   }
 }
+
+/** Today's GeeksforGeeks Problem of the Day, in the same shape as LeetCode's daily challenge. */
+export async function fetchGfgDailyChallenge() {
+  try {
+    const response = await fetch(`${API_BASE}/api/platforms/daily-challenge/gfg`, {
+      signal: AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (response.ok && data.success && data.data) return { success: true, data: data.data };
+    return { success: false, error: data.error || "Failed to fetch the GeeksforGeeks Problem of the Day." };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+}

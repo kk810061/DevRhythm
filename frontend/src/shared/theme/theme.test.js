@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { THEME_STORAGE_KEY, applyTheme, getInitialTheme, setTheme, toggleTheme } from "./theme.js";
+import { THEME_STORAGE_KEY, applyTheme, getInitialTheme, getTheme, setTheme, toggleTheme } from "./theme.js";
 
 // Vitest runs in Node here, so stand in for the few browser APIs the module touches.
 function stubBrowser({ stored = null, systemDark = false } = {}) {
@@ -59,7 +59,10 @@ describe("theme", () => {
     expect(root.dataset.theme).toBe("dark");
     expect(root.style.colorScheme).toBe("dark");
     expect(meta.content).toBe("#111211");
-    expect(root.classList.add).not.toHaveBeenCalled();
+    // Element transitions are held for the switch and released shortly after.
+    expect(root.classList.add).toHaveBeenCalledWith("theme-switching");
+    vi.runAllTimers();
+    expect(root.classList.remove).toHaveBeenCalledWith("theme-switching");
   });
 
   it("stores an explicit choice under a key the legacy cleanup keeps", () => {
@@ -67,9 +70,25 @@ describe("theme", () => {
     setTheme("dark");
     expect(store.get(THEME_STORAGE_KEY)).toBe("dark");
     expect(THEME_STORAGE_KEY.startsWith("opportunity_os_")).toBe(false);
-    expect(root.classList.add).toHaveBeenCalledWith("theme-transition");
-    vi.runAllTimers();
-    expect(root.classList.remove).toHaveBeenCalledWith("theme-transition");
+    // Without View Transitions support the switch is instant.
+    expect(root.dataset.theme).toBe("dark");
+  });
+
+  it("crossfades with a view transition when the browser supports it", () => {
+    const { root } = stubBrowser();
+    applyTheme("light");
+    let update;
+    document.startViewTransition = vi.fn((callback) => {
+      update = callback;
+    });
+    toggleTheme();
+    expect(document.startViewTransition).toHaveBeenCalledTimes(1);
+    // The DOM changes when the browser runs the update, but the new theme is reported at once,
+    // so a second click during the fade toggles back rather than repeating the same switch.
+    expect(root.dataset.theme).toBe("light");
+    expect(getTheme()).toBe("dark");
+    update();
+    expect(root.dataset.theme).toBe("dark");
   });
 
   it("toggles between light and dark", () => {

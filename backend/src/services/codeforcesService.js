@@ -65,10 +65,10 @@ export async function getCodeforcesProfile(handle, options = {}) {
 
     try {
       const statusRes = await fetch(
-        `https://codeforces.com/api/user.status?handle=${encodeURIComponent(normalizedHandle)}&from=1&count=50`,
+        `https://codeforces.com/api/user.status?handle=${encodeURIComponent(normalizedHandle)}`,
         {
           headers: BROWSER_HEADERS,
-          signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined,
+          signal: AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined,
         }
       );
 
