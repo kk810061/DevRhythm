@@ -1,0 +1,98 @@
+/*
+ * GeeksforGeeks stats. Built on the LeetCode view's surface; GFG has no contests or ratings,
+ * so the five practice levels carry the colour, from a quiet slate School to a rose Hard.
+ */
+.gfg-view {
+  --gfg-school: #858a93;
+  --gfg-basic: #2b7fd4;
+  --gfg-easy: #2f8d46;
+  --gfg-medium: #c98500;
+  --gfg-hard: #e0294b;
+}
+
+:root[data-theme="dark"] .gfg-view {
+  --gfg-school: #a6abb4;
+  --gfg-basic: #5eaaf2;
+  --gfg-easy: #4cc36a;
+  --gfg-medium: #ffbe2e;
+  --gfg-hard: #ff5d78;
+}
+
+.gfg-l-school { --d: var(--gfg-school); }
+.gfg-l-basic { --d: var(--gfg-basic); }
+.gfg-l-easy { --d: var(--gfg-easy); }
+.gfg-l-medium { --d: var(--gfg-medium); }
+.gfg-l-hard { --d: var(--gfg-hard); }
+
+/* -------------------------------- Standing -------------------------------- */
+.gfg-standing-side {
+  display: grid;
+  gap: 4px;
+}
+
+.gfg-since {
+  margin: 0 0 4px;
+  color: var(--c-70706d);
+  font-size: 13px;
+}
+
+/* --------------------------------- Ledger ---------------------------------- */
+.gfg-view .gfg-ledger .lc-ledger-row {
+  grid-template-columns: 120px repeat(4, minmax(0, 1fr));
+}
+
+/* A level with nothing solved stays in the table, but steps back. */
+.gfg-ledger .lc-ledger-row.is-empty .lc-ledger-name,
+.gfg-ledger .lc-ledger-row.is-empty .lc-ledger-solved,
+.gfg-ledger .lc-ledger-row.is-empty .lc-ledger-cell {
+  opacity: 0.45;
+}
+
+/* -------------------------------- Readings -------------------------------- */
+.gfg-view .gfg-readings {
+  grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr));
+}
+
+.gfg-reading-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------------------------------- Pace ----------------------------------- */
+.gfg-pace .pf-columns {
+  --pc: var(--gfg-easy);
+  height: 168px;
+  margin-top: 4px;
+  overflow: visible;
+}
+
+.gfg-pace .pf-column-value {
+  min-height: 1.2em;
+}
+
+/* Empty months show no zero, just the baseline. */
+.gfg-pace .pf-column[title$=": 0"] .pf-column-value {
+  visibility: hidden;
+}
+
+.gfg-pace .pf-column[title$=": 0"] .pf-column-bar i {
+  height: 2px !important;
+  background: var(--c-dededb);
+}
+
+.gfg-best-day {
+  margin-bottom: 0;
+}
+
+@media (max-width: 960px) {
+  .gfg-view .gfg-readings {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .gfg-view .gfg-ledger .lc-ledger-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

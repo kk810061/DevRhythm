@@ -17,4 +17,12 @@ describe("splitMarks", () => {
   it("gives no marks when nothing is solved", () => {
     expect(marksOf(splitMarks({}))).toEqual({ easy: 0, medium: 0, hard: 0 });
   });
+
+  it("splits marks over any list of levels", () => {
+    const levels = ["school", "basic", "easy", "medium", "hard"].map((key) => ({ key, name: key }));
+    const parts = splitMarks({ basic: 22, easy: 26, medium: 16, hard: 1 }, 100, levels);
+    expect(parts.map((p) => p.key)).toEqual(["school", "basic", "easy", "medium", "hard"]);
+    expect(parts.reduce((sum, p) => sum + p.marks, 0)).toBe(100);
+    expect(marksOf(parts)).toEqual({ school: 0, basic: 34, easy: 40, medium: 25, hard: 1 });
+  });
 });

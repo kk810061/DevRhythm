@@ -32,9 +32,8 @@ function buildStandings({ leetcode = {}, codeforces = {}, codechef = {} }) {
       id: "leetcode",
       name: "LeetCode",
       rating: lcRating,
-      details: [
-        ["Badge", leetcode.contestBadge || null],
-      ].filter(([, v]) => v),
+      subtitle: leetcode.contestBadge || null,
+      details: [],
       strength: clamp01((lcRating - 1200) / 1800),
     });
   }
@@ -46,8 +45,9 @@ function buildStandings({ leetcode = {}, codeforces = {}, codechef = {} }) {
       id: "codeforces",
       name: "Codeforces",
       rating: cfRating,
+      // Tier names run long ("Legendary Grandmaster"), so the tier gets its own line under the name.
+      subtitle: codeforces.rank ? String(codeforces.rank).replace(/\b\w/g, (c) => c.toUpperCase()) : null,
       details: [
-        ["Tier", codeforces.rank ? String(codeforces.rank).replace(/\b\w/g, (c) => c.toUpperCase()) : null],
         ["Max", codeforces.maxRating ? fmt(codeforces.maxRating) : null],
       ].filter(([, v]) => v),
       strength: tier >= 0 ? (tier + 1) / CF_TIERS.length : clamp01((cfRating - 800) / 2800),
@@ -101,7 +101,9 @@ export function CompetitiveStandingCard({ leetcode, codeforces, codechef }) {
     setView({ signature, index: (index + delta + standings.length) % standings.length });
 
   return (
-    <article className="dashboard-metric-card dashboard-metric-card--highlight dashboard-standing" aria-roledescription="carousel"
+    <article
+      className={`dashboard-metric-card dashboard-metric-card--highlight dashboard-standing${many ? " has-nav" : ""}`}
+      aria-roledescription="carousel"
       aria-label={starCount ? `Competitive standing, ${current.stars} star CodeChef rating` : "Competitive standing"}
     >
       {starCount > 0 && (
@@ -116,17 +118,24 @@ export function CompetitiveStandingCard({ leetcode, codeforces, codechef }) {
 
       <div className="dashboard-metric-head">
         <span className="dashboard-metric-label">COMPETITIVE STANDING</span>
-        {many && (
-          <div className="dashboard-standing-nav">
-            <button type="button" onClick={() => step(-1)} aria-label={`Previous platform (showing ${index + 1} of ${standings.length})`}>
-              <ChevronLeft size={14} aria-hidden="true" />
-            </button>
-            <button type="button" onClick={() => step(1)} aria-label="Next platform">
-              <ChevronRight size={14} aria-hidden="true" />
-            </button>
-          </div>
-        )}
       </div>
+
+      {/* Same round arrows as the Daily Challenge card, on the card's left and right edges. */}
+      {many && (
+        <>
+          <button
+            type="button"
+            className="challenge-nav-btn is-prev"
+            onClick={() => step(-1)}
+            aria-label={`Previous platform (showing ${index + 1} of ${standings.length})`}
+          >
+            <ChevronLeft size={14} aria-hidden="true" />
+          </button>
+          <button type="button" className="challenge-nav-btn is-next" onClick={() => step(1)} aria-label="Next platform">
+            <ChevronRight size={14} aria-hidden="true" />
+          </button>
+        </>
+      )}
 
       <div className="dashboard-metric-split" aria-live="polite">
         <div className="dashboard-metric-val">
@@ -135,6 +144,8 @@ export function CompetitiveStandingCard({ leetcode, codeforces, codechef }) {
         {current ? (
           <div className="dashboard-metric-breakdown">
             <p className="dashboard-metric-breakdown-title">{current.name}</p>
+            {current.subtitle && <p className="dashboard-metric-breakdown-sub">{current.subtitle}</p>}
+            {current.details.length > 0 && (
             <dl>
               {current.details.map(([label, value]) => (
                 <div key={label}>
@@ -143,6 +154,7 @@ export function CompetitiveStandingCard({ leetcode, codeforces, codechef }) {
                 </div>
               ))}
             </dl>
+            )}
           </div>
         ) : (
           <p className="dashboard-metric-empty">No contest rating yet</p>

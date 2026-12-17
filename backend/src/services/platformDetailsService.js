@@ -398,6 +398,266 @@ async function cfApi(path) {
   return json.result;
 }
 
+const CF_VERDICT_LABELS = {
+  OK: "Accepted",
+  WRONG_ANSWER: "Wrong answer",
+  TIME_LIMIT_EXCEEDED: "Time limit",
+  MEMORY_LIMIT_EXCEEDED: "Memory limit",
+  RUNTIME_ERROR: "Runtime error",
+  COMPILATION_ERROR: "Compilation error",
+  IDLENESS_LIMIT_EXCEEDED: "Idleness limit",
+};
+const cfVerdictLabel = (v) =>
+  CF_VERDICT_LABELS[v] || v.replace(/_/g, " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
+
+// Codeforces lists compiler versions ("GNU G++17 7.3.0", "PyPy 3-64"); group them by language.
+const CF_LANGUAGE_FAMILIES = [
+  [/c\+\+|g\+\+|clang\+\+|msvc/i, "C++"],
+  [/pypy|python/i, "Python"],
+  [/kotlin/i, "Kotlin"],
+  [/java(?!script)/i, "Java"],
+  [/c#|mono|\.net/i, "C#"],
+  [/rust/i, "Rust"],
+  [/\bgo\b/i, "Go"],
+  [/javascript|node/i, "JavaScript"],
+  [/haskell/i, "Haskell"],
+  [/ruby/i, "Ruby"],
+  [/scala/i, "Scala"],
+  [/pascal|delphi/i, "Pascal"],
+  [/\bphp\b/i, "PHP"],
+  [/\bd\b|dmd|ldc/i, "D"],
+  [/ocaml/i, "OCaml"],
+  [/perl/i, "Perl"],
+  [/\bgnu c\b|\bc11\b|gnu c11|^c\b/i, "C"],
+];
+export function cfLanguageFamily(name) {
+  const lang = String(name || "").trim();
+  if (!lang) return "Other";
+  const hit = CF_LANGUAGE_FAMILIES.find(([re]) => re.test(lang));
+  return hit ? hit[1] : lang.replace(/\s*\(.*\)$/, "");
+}
+
+// The kind of round, read from its name.
+function cfDivision(contestName) {
+  const n = contestName || "";
+  if (/educational/i.test(n)) return "Educational";
+  if (/global round/i.test(n)) return "Global";
+  if (/div\.?\s*1\s*\+\s*div\.?\s*2/i.test(n)) return "Div. 1 + 2";
+  const div = n.match(/div\.?\s*([1-4])/i);
+  if (div) return `Div. ${div[1]}`;
+  return "Other";
+}
+const CF_DIVISION_ORDER = ["Div. 1", "Div. 1 + 2", "Div. 2", "Div. 3", "Div. 4", "Educational", "Global", "Other"];
+
+const cfProblemId = (p) => `${p.contestId ?? p.problemsetName}-${p.index}`;
+function cfProblemUrl(p) {
+  if (!p.contestId) return null;
+  return p.contestId >= 100000
+    ? `https://codeforces.com/gym/${p.contestId}/problem/${p.index}`
+    : `https://codeforces.com/contest/${p.contestId}/problem/${p.index}`;
+}
+
+const RECENT_PROBLEMS = 20;
+
+/** Every stat on the Codeforces page, from the three API responses. Pure, so it can be tested offline. */
+export function summarizeCodeforces(info, ratingChanges = [], submissions = []) {
+  // Oldest first, so "first" means the first time it happened.
+  // Codeforces sends newest first, so for equal times a later position means an earlier submission.
+  const chronological = submissions
+    .map((s, i) => ({ s, i }))
+    .sort((a, b) => a.s.creationTimeSeconds - b.s.creationTimeSeconds || (a.s.id && b.s.id ? a.s.id - b.s.id : b.i - a.i))
+    .map(({ s }) => s);
+
+  const calendarMap = new Map();
+  const yearMaps = {};
+  const verdicts = {};
+  const tried = new Map(); // id -> problem
+  const solved = new Map(); // id -> { problem, at, type, lang, attempts }
+  const attemptsBefore = new Map(); // id -> submissions until the first accept
+  const contestResult = new Map(); // id -> solved during the contest?
+  const solvedInContest = new Map(); // contestId -> Set of indexes solved live
+
+  for (const s of chronological) {
+    const date = toIsoDate(new Date(s.creationTimeSeconds * 1000));
+    addToCalendar(calendarMap, date);
+    const year = date.slice(0, 4);
+    addToCalendar((yearMaps[year] ||= new Map()), date);
+
+    const verdict = s.verdict || "TESTING";
+    verdicts[verdict] = (verdicts[verdict] || 0) + 1;
+    if (!s.problem) continue;
+
+    const id = cfProblemId(s.problem);
+    const type = s.author?.participantType || "PRACTICE";
+    if (!tried.has(id)) tried.set(id, s.problem);
+    if (verdict === "TESTING") continue;
+
+    if (!solved.has(id)) {
+      attemptsBefore.set(id, (attemptsBefore.get(id) || 0) + 1);
+      if (verdict === "OK") {
+        solved.set(id, { problem: s.problem, at: s.creationTimeSeconds, type, lang: cfLanguageFamily(s.programmingLanguage) });
+      }
+    }
+    if (type === "CONTESTANT") {
+      contestResult.set(id, contestResult.get(id) || verdict === "OK");
+      if (verdict === "OK" && s.contestId) {
+        if (!solvedInContest.has(s.contestId)) solvedInContest.set(s.contestId, new Set());
+        solvedInContest.get(s.contestId).add(s.problem.index);
+      }
+    }
+  }
+
+  // Each distinct problem counts once, on the day it was first accepted.
+  const solvedMap = new Map();
+  for (const x of solved.values()) addToCalendar(solvedMap, toIsoDate(new Date(x.at * 1000)));
+
+  const solvedList = [...solved.values()];
+  const count = (list, key) => {
+    const out = {};
+    for (const item of list) {
+      const k = key(item);
+      if (k != null) out[k] = (out[k] || 0) + 1;
+    }
+    return out;
+  };
+
+  const ratingBuckets = count(solvedList, (x) => (x.problem.rating ? String(x.problem.rating) : "Unrated"));
+  const tags = count(solvedList.flatMap((x) => x.problem.tags || []), (t) => t);
+  const languages = count(solvedList, (x) => x.lang);
+  // How far into a round the user gets: A, B, C… (E1 and E2 both count as E). Rare deep letters share a column.
+  const letters = count(solvedList, (x) => {
+    const letter = String(x.problem.index || "").match(/^[A-Z]/i)?.[0]?.toUpperCase();
+    if (!letter) return null;
+    return letter > "H" ? "I+" : letter;
+  });
+
+  const how = count(solvedList, (x) => x.type);
+  const missedInContest = [...contestResult.entries()].filter(([, ok]) => !ok).map(([id]) => id);
+
+  const hardest = solvedList
+    .filter((x) => x.problem.rating)
+    .sort((a, b) => b.problem.rating - a.problem.rating || b.at - a.at)[0];
+
+  const history = ratingChanges.map((r) => ({
+    date: toIsoDate(new Date(r.ratingUpdateTimeSeconds * 1000)),
+    name: r.contestName,
+    contestId: r.contestId,
+    rating: r.newRating,
+    rank: r.rank,
+    delta: r.newRating - r.oldRating,
+  }));
+  // Codeforces seeds new accounts, so the first delta is not a real gain.
+  const deltas = history.slice(1).map((h) => h.delta);
+  const ranks = history.map((h) => h.rank).filter((r) => r > 0).sort((a, b) => a - b);
+  const perContest = history.map((h) => solvedInContest.get(h.contestId)?.size || 0);
+
+  // Recent problems: the latest distinct problems touched, each with its own attempts (newest last).
+  const recentIds = [];
+  for (let i = chronological.length - 1; i >= 0 && recentIds.length < RECENT_PROBLEMS; i -= 1) {
+    const p = chronological[i].problem;
+    if (!p) continue;
+    const id = cfProblemId(p);
+    if (!recentIds.includes(id)) recentIds.push(id);
+  }
+  const recentSet = new Set(recentIds);
+  const attemptsById = new Map();
+  for (const s of chronological) {
+    if (!s.problem) continue;
+    const id = cfProblemId(s.problem);
+    if (!recentSet.has(id)) continue;
+    if (!attemptsById.has(id)) attemptsById.set(id, []);
+    attemptsById.get(id).push({
+      status: s.verdict === "OK" ? "Accepted" : cfVerdictLabel(s.verdict || "TESTING"),
+      at: s.creationTimeSeconds * 1000,
+      type: s.author?.participantType || "PRACTICE",
+    });
+  }
+  const recentProblems = recentIds.map((id) => {
+    const p = tried.get(id);
+    const attempts = attemptsById.get(id) || [];
+    const first = solved.get(id);
+    return {
+      id,
+      name: p.name,
+      code: `${p.contestId ?? ""}${p.index}`,
+      url: cfProblemUrl(p),
+      rating: p.rating ?? null,
+      tags: p.tags || [],
+      attempts: attempts.slice(-12),
+      solved: Boolean(first),
+      solvedAt: first ? first.at * 1000 : null,
+      lastAt: attempts.length ? attempts[attempts.length - 1].at : null,
+      inContest: attempts.some((a) => a.type === "CONTESTANT"),
+    };
+  });
+
+  const total = submissions.length;
+  const firstTry = [...attemptsBefore.entries()].filter(([id, n]) => solved.has(id) && n === 1).length;
+  const years = Object.keys(yearMaps).map(Number).sort((a, b) => b - a);
+
+  return {
+    success: true,
+    platform: "codeforces",
+    handle: info.handle,
+    name: [info.firstName, info.lastName].filter(Boolean).join(" ") || info.handle,
+    avatar: info.titlePhoto || info.avatar || null,
+    rating: info.rating ?? null,
+    maxRating: info.maxRating ?? null,
+    rank: info.rank || "unrated",
+    maxRank: info.maxRank || "unrated",
+    contribution: info.contribution ?? 0,
+    friendOfCount: info.friendOfCount ?? 0,
+    registeredAt: info.registrationTimeSeconds ? toIsoDate(new Date(info.registrationTimeSeconds * 1000)) : null,
+    solvedCount: solved.size,
+    triedCount: tried.size,
+    unsolvedCount: tried.size - solved.size,
+    firstTryCount: firstTry,
+    totalSubmissions: total,
+    acceptanceRate: total ? Math.round(((verdicts.OK || 0) / total) * 1000) / 10 : null,
+    hardestSolved: hardest
+      ? { rating: hardest.problem.rating, name: hardest.problem.name, code: `${hardest.problem.contestId ?? ""}${hardest.problem.index}`, url: cfProblemUrl(hardest.problem) }
+      : null,
+    solvedHow: {
+      contest: how.CONTESTANT || 0,
+      practice: how.PRACTICE || 0,
+      virtual: how.VIRTUAL || 0,
+      unofficial: how.OUT_OF_COMPETITION || 0,
+    },
+    upsolve: {
+      missed: missedInContest.length,
+      upsolved: missedInContest.filter((id) => solved.has(id)).length,
+    },
+    contests: history.length,
+    bestRank: ranks.length ? ranks[0] : null,
+    medianRank: ranks.length ? ranks[Math.floor((ranks.length - 1) / 2)] : null,
+    roundsGained: history.filter((h) => h.delta > 0).length,
+    avgSolvedPerContest: perContest.length ? Math.round((perContest.reduce((a, b) => a + b, 0) / perContest.length) * 10) / 10 : null,
+    maxGain: deltas.length ? Math.max(...deltas) : null,
+    maxDrop: deltas.length ? Math.min(...deltas) : null,
+    divisions: Object.entries(count(history, (h) => cfDivision(h.name)))
+      .map(([name, n]) => ({ name, count: n }))
+      .sort((a, b) => CF_DIVISION_ORDER.indexOf(a.name) - CF_DIVISION_ORDER.indexOf(b.name)),
+    verdicts: Object.entries(verdicts)
+      .map(([v, n]) => ({ name: cfVerdictLabel(v), count: n }))
+      .sort((a, b) => b.count - a.count),
+    ratingDistribution: Object.entries(ratingBuckets)
+      .map(([rating, n]) => ({ rating, count: n }))
+      .sort((a, b) => (a.rating === "Unrated" ? 1 : b.rating === "Unrated" ? -1 : Number(a.rating) - Number(b.rating))),
+    letters: Object.entries(letters)
+      .map(([letter, n]) => ({ letter, count: n }))
+      .sort((a, b) => a.letter.localeCompare(b.letter)),
+    tags: Object.entries(tags).map(([name, n]) => ({ name, count: n })).sort((a, b) => b.count - a.count),
+    languages: Object.entries(languages).map(([name, n]) => ({ name, count: n })).sort((a, b) => b.count - a.count),
+    ratingHistory: history,
+    recentProblems,
+    activeYears: years,
+    calendarsByYear: Object.fromEntries(years.map((y) => [y, calendarFromMap(yearMaps[y])])),
+    calendar: calendarFromMap(calendarMap),
+    solvedCalendar: calendarFromMap(solvedMap),
+    syncedAt: new Date().toISOString(),
+  };
+}
+
 export async function getCodeforcesDetails(handle, { forceRefresh = false } = {}) {
   if (!handle || !CF_HANDLE.test(handle.trim())) return { success: false, error: "Invalid Codeforces handle." };
   const name = handle.trim();
@@ -409,89 +669,7 @@ export async function getCodeforcesDetails(handle, { forceRefresh = false } = {}
         cfApi(`user.rating?handle=${encodeURIComponent(name)}`).catch(() => []),
         cfApi(`user.status?handle=${encodeURIComponent(name)}`).catch(() => []),
       ]);
-
-      const calendarMap = new Map();
-      const verdicts = {};
-      const languages = {};
-      const solved = new Map();
-      for (const s of submissions) {
-        addToCalendar(calendarMap, toIsoDate(new Date(s.creationTimeSeconds * 1000)));
-        const verdict = s.verdict || "TESTING";
-        verdicts[verdict] = (verdicts[verdict] || 0) + 1;
-        if (verdict === "OK" && s.problem) {
-          const id = `${s.problem.contestId ?? s.problem.problemsetName}-${s.problem.index}`;
-          if (!solved.has(id)) {
-            solved.set(id, s.problem);
-            const lang = (s.programmingLanguage || "Other").replace(/\s*\(.*\)$/, "");
-            languages[lang] = (languages[lang] || 0) + 1;
-          }
-        }
-      }
-
-      // Each distinct problem counts once, on the day it was first accepted.
-      const solvedMap = new Map();
-      const firstAccepted = new Map();
-      for (const s of submissions) {
-        if (s.verdict !== "OK" || !s.problem) continue;
-        const id = `${s.problem.contestId ?? s.problem.problemsetName}-${s.problem.index}`;
-        const ts = s.creationTimeSeconds;
-        if (!firstAccepted.has(id) || ts < firstAccepted.get(id)) firstAccepted.set(id, ts);
-      }
-      for (const ts of firstAccepted.values()) addToCalendar(solvedMap, toIsoDate(new Date(ts * 1000)));
-
-      const ratingBuckets = {};
-      const tags = {};
-      for (const p of solved.values()) {
-        const bucket = p.rating ? String(p.rating) : "Unrated";
-        ratingBuckets[bucket] = (ratingBuckets[bucket] || 0) + 1;
-        for (const t of p.tags || []) tags[t] = (tags[t] || 0) + 1;
-      }
-
-      const history = ratingChanges.map((r) => ({
-        date: toIsoDate(new Date(r.ratingUpdateTimeSeconds * 1000)),
-        name: r.contestName,
-        rating: r.newRating,
-        rank: r.rank,
-        delta: r.newRating - r.oldRating,
-      }));
-      // Codeforces seeds new accounts, so the first delta is not a real gain.
-      const deltas = history.slice(1).map((h) => h.delta);
-
-      const label = (v) => ({ OK: "Accepted", WRONG_ANSWER: "Wrong answer", TIME_LIMIT_EXCEEDED: "Time limit", MEMORY_LIMIT_EXCEEDED: "Memory limit", RUNTIME_ERROR: "Runtime error", COMPILATION_ERROR: "Compilation error" }[v] || v.replace(/_/g, " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase()));
-
-      return {
-        success: true,
-        platform: "codeforces",
-        handle: info.handle,
-        name: [info.firstName, info.lastName].filter(Boolean).join(" ") || info.handle,
-        avatar: info.titlePhoto || info.avatar || null,
-        rating: info.rating ?? null,
-        maxRating: info.maxRating ?? null,
-        rank: info.rank || "unrated",
-        maxRank: info.maxRank || "unrated",
-        contribution: info.contribution ?? 0,
-        friendOfCount: info.friendOfCount ?? 0,
-        registeredAt: info.registrationTimeSeconds ? toIsoDate(new Date(info.registrationTimeSeconds * 1000)) : null,
-        solvedCount: solved.size,
-        totalSubmissions: submissions.length,
-        acceptanceRate: submissions.length ? Math.round(((verdicts.OK || 0) / submissions.length) * 1000) / 10 : null,
-        contests: history.length,
-        bestRank: history.length ? Math.min(...history.map((h) => h.rank)) : null,
-        maxGain: deltas.length ? Math.max(...deltas) : null,
-        maxDrop: deltas.length ? Math.min(...deltas) : null,
-        verdicts: Object.entries(verdicts)
-          .map(([v, count]) => ({ name: label(v), count }))
-          .sort((a, b) => b.count - a.count),
-        ratingDistribution: Object.entries(ratingBuckets)
-          .map(([rating, count]) => ({ rating, count }))
-          .sort((a, b) => (a.rating === "Unrated" ? 1 : b.rating === "Unrated" ? -1 : Number(a.rating) - Number(b.rating))),
-        tags: Object.entries(tags).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count).slice(0, 12),
-        languages: Object.entries(languages).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
-        ratingHistory: history,
-        calendar: calendarFromMap(calendarMap),
-        solvedCalendar: calendarFromMap(solvedMap),
-        syncedAt: new Date().toISOString(),
-      };
+      return summarizeCodeforces(info, ratingChanges, submissions);
     } catch (err) {
       if (err.isApi) {
         const notFound = /not found/i.test(err.message);
@@ -520,7 +698,147 @@ function padDate(raw) {
   return `${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`;
 }
 
-export function parseCodeChefDetails(html, handle) {
+const decodeHtml = (t) =>
+  String(t || "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&#039;|&#39;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/\s+/g, " ")
+    .trim();
+
+// The HTML between a heading and the next <h3> (or section end).
+function sectionAfter(html, headingRe) {
+  const m = html.match(headingRe);
+  if (!m) return "";
+  const rest = html.slice(m.index + m[0].length);
+  const end = rest.search(/<h3[\s>]|<\/section>/i);
+  return end < 0 ? rest : rest.slice(0, end);
+}
+
+// Learning and practice path cards: a name plus "Completed" or a progress percentage.
+function parsePathCards(block) {
+  return [...block.matchAll(/<a href=["']?([^"' >]+)["']?[^>]*>\s*<div class=['"]learning__card['"][\s\S]*?<p class=['"]card__title['"]>([^<]+)<\/p>([\s\S]*?)<\/a>/g)].map(
+    ([, href, title, rest]) => {
+      const pct = rest.match(/width:\s*([0-9.]+)%/);
+      const done = /completed__text/.test(rest);
+      return {
+        name: decodeHtml(title),
+        url: href.startsWith("http") ? href : `https://www.codechef.com${href}`,
+        progress: done ? 100 : pct ? Number(pct[1]) : 0,
+      };
+    },
+  );
+}
+
+/** One rating block (CodeChef rating or DSA rating): value, highest and the two ranks. */
+function parseRatingBlock(block) {
+  if (!block) return null;
+  const rating = block.match(/class="rating-number"[^>]*>\s*([0-9]+)(\?)?/i);
+  if (!rating) return null;
+  const highest = block.match(/Highest Rating\s*([0-9]+)/i);
+  const rank = (label) => {
+    const m = block.match(new RegExp(`<strong>\\s*([0-9]+|Inactive)\\s*</strong>[\\s\\S]{0,80}?${label}`, "i"));
+    return m ? (/^[0-9]+$/.test(m[1]) ? Number(m[1]) : m[1]) : null;
+  };
+  return {
+    rating: Number(rating[1]),
+    provisional: Boolean(rating[2]),
+    highest: highest ? Number(highest[1]) : null,
+    globalRank: rank("Global Rank"),
+    countryRank: rank("Country Rank"),
+  };
+}
+
+const CODECHEF_VERDICTS = {
+  accepted: "Accepted",
+  "wrong answer": "Wrong answer",
+  "time limit exceeded": "Time limit",
+  "runtime error": "Runtime error",
+  "compilation error": "Compilation error",
+  "memory limit exceeded": "Memory limit",
+  "partially accepted": "Partially accepted",
+};
+
+/** When a recent-activity row happened: "18 hours ago" or "09:30 PM 09/12/26" (India time). */
+export function parseCodeChefTime(text, now = Date.now()) {
+  const t = String(text || "").trim().toLowerCase();
+  const rel = t.match(/^(\d+|an?|one)\s*(sec|second|min|minute|hour|hr|day|week)s?\s+ago$/);
+  if (rel) {
+    const n = /^\d+$/.test(rel[1]) ? Number(rel[1]) : 1;
+    const unit = { sec: 1, second: 1, min: 60, minute: 60, hour: 3600, hr: 3600, day: 86400, week: 604800 }[rel[2]];
+    return now - n * unit * 1000;
+  }
+  const abs = t.match(/^(\d{1,2}):(\d{2})\s*(am|pm)\s+(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+  if (abs) {
+    const [, hh, mm, ap, dd, mo, yy] = abs;
+    let hour = Number(hh) % 12;
+    if (ap === "pm") hour += 12;
+    const year = yy.length === 2 ? 2000 + Number(yy) : Number(yy);
+    // CodeChef shows these in IST (UTC+5:30).
+    return Date.UTC(year, Number(mo) - 1, Number(dd), hour, Number(mm)) - 330 * 60 * 1000;
+  }
+  return null;
+}
+
+/** Submissions from CodeChef's recent-activity table, newest first. */
+export function parseCodeChefRecent(json, now = Date.now()) {
+  const content = json?.content || "";
+  return content
+    .split(/<tr[\s>]/)
+    .slice(1)
+    .map((row) => {
+      const cells = [...row.matchAll(/<td[^>]*title=['"]([^'"]*)['"]/g)].map((m) => m[1]);
+      const link = row.match(/href=['"]\/([^'"/]+)\/problems\/([^'"/]+)['"]/) || row.match(/href=['"]\/problems\/([^'"/]+)['"]/);
+      const status = row.match(/<span title=['"]([a-z ]+)['"]/i)?.[1]?.toLowerCase();
+      if (!cells.length || !status) return null;
+      const at = parseCodeChefTime(cells[0], now);
+      const contest = link && link.length === 3 ? link[1] : null;
+      const code = link ? link[link.length - 1] : cells[1];
+      const score = (cells[2] || "").match(/\(([0-9.]+)\)/);
+      return {
+        code,
+        contest,
+        status: CODECHEF_VERDICTS[status] || status.replace(/^\w/, (c) => c.toUpperCase()),
+        score: score ? Number(score[1]) : null,
+        lang: cells[3] || null,
+        at,
+      };
+    })
+    .filter((r) => r && r.code && r.at);
+}
+
+/** Recent submissions grouped by problem, newest problem first, attempts oldest first. */
+function codeChefRecentProblems(submissions) {
+  const order = [];
+  const byCode = new Map();
+  for (const s of submissions) {
+    if (!byCode.has(s.code)) {
+      byCode.set(s.code, []);
+      order.push(s.code);
+    }
+    byCode.get(s.code).push(s);
+  }
+  return order.map((code) => {
+    const attempts = [...byCode.get(code)].reverse();
+    const firstOk = attempts.find((a) => a.status === "Accepted");
+    const contest = attempts.find((a) => a.contest)?.contest || null;
+    return {
+      id: code,
+      code,
+      contest,
+      url: contest ? `https://www.codechef.com/${contest}/problems/${code}` : `https://www.codechef.com/problems/${code}`,
+      attempts: attempts.map((a) => ({ status: a.status, at: a.at, lang: a.lang })),
+      solved: Boolean(firstOk),
+      solvedAt: firstOk ? firstOk.at : null,
+      lastAt: attempts[attempts.length - 1].at,
+    };
+  });
+}
+
+export function parseCodeChefDetails(html, handle, recent = []) {
   const num = (re) => {
     const m = html.match(re);
     return m ? parseInt(m[1], 10) : null;
@@ -562,26 +880,69 @@ export function parseCodeChefDetails(html, handle) {
 
   const deltas = history.slice(1).map((h, i) => h.rating - history[i].rating);
 
+  const main = parseRatingBlock(html.match(/<div class="rating-header[\s\S]*?<\/ul>/i)?.[0]);
+  const dsaBlock = html.match(/id="rating-block-dsa[^"]*"[\s\S]*?<\/ul>/i)?.[0];
+  const dsa = parseRatingBlock(dsaBlock);
+  const dsaContests = num(/No\. of DSA Contests Participated:\s*<b>\s*([0-9]+)/i);
+
+  // Problems solved in each contest, as CodeChef lists them under "Contests (N)".
+  const contestBlock = sectionAfter(html, /<h3>\s*Contests\s*\(\d+\)\s*<\/h3>/i);
+  const contestProblems = [...contestBlock.matchAll(/<h5>([\s\S]*?)<\/h5>\s*<p>([\s\S]*?)<\/p>/g)].map(([, title, list]) => ({
+    name: decodeHtml(title.replace(/<[^>]+>/g, "")),
+    problems: [...list.matchAll(/<span[^>]*>([^<]+)<\/span>/g)].map((m) => decodeHtml(m[1])).filter(Boolean),
+  }));
+  const perContest = contestProblems.map((c) => c.problems.length);
+
+  const learningPaths = parsePathCards(sectionAfter(html, /<h3>\s*Learning Paths\s*\(\d+\)\s*<\/h3>/i));
+  const practicePaths = parsePathCards(sectionAfter(html, /<h3>\s*Practice Paths\s*\(\d+\)\s*<\/h3>/i));
+  const badges = [...html.matchAll(/<div class=['"]badge['"]>[\s\S]*?<img src=['"]([^'"]+)['"][\s\S]*?badge__title['"]>([^<]+)<\/p>\s*<p class=['"]badge__description['"]>([\s\S]*?)<\/p>/g)].map(
+    ([, image, title, description]) => ({ name: decodeHtml(title), description: decodeHtml(description.replace(/<[^>]+>/g, "")), image }),
+  );
+
+  const yearMaps = {};
+  if (calendarSource === "submissions") {
+    for (const { date, count } of calendarFromMap(calendarMap)) {
+      if (count > 0) addToCalendar((yearMaps[date.slice(0, 4)] ||= new Map()), date, count);
+    }
+  }
+  const years = Object.keys(yearMaps).map(Number).sort((a, b) => b - a);
+  const ranks = history.map((h) => h.rank).filter((r) => Number.isFinite(r) && r > 0).sort((a, b) => a - b);
+
   return {
     success: true,
     platform: "codechef",
     handle,
     name: text(/<h1 class="h2-style"[^>]*>([^<]+)<\/h1>/) || handle,
-    country: text(/<span class="user-country-name">([^<]+)<\/span>/),
+    country: text(/<span class="user-country-name"[^>]*>([^<]+)<\/span>/),
     institution: text(/Institution:<\/label>\s*<span>([^<]+)<\/span>/i),
     rating: num(/class="rating-number"[^>]*>\s*([0-9]+)/i),
     highestRating: num(/Highest Rating\s*([0-9]+)/i),
     stars,
     division: text(/\((Div\s*[0-9]+)\)/i),
-    globalRank: rankValue("Global Rank"),
-    countryRank: rankValue("Country Rank"),
+    globalRank: main?.globalRank ?? rankValue("Global Rank"),
+    countryRank: main?.countryRank ?? rankValue("Country Rank"),
     problemsSolved: num(/Total Problems Solved:\s*([0-9]+)/i),
     contests: num(/Contests\s*\(([0-9]+)\)/i) ?? history.length,
-    bestRank: history.length ? Math.min(...history.map((h) => h.rank).filter(Number.isFinite)) : null,
-    maxGain: deltas.length ? Math.max(...deltas) : null,
-    maxDrop: deltas.length ? Math.min(...deltas) : null,
+    bestRank: ranks.length ? ranks[0] : null,
+    medianRank: ranks.length ? ranks[Math.floor((ranks.length - 1) / 2)] : null,
+    latestRank: history.length ? history[history.length - 1].rank : null,
+    lastChange: history.length > 1 ? history[history.length - 1].rating - history[history.length - 2].rating : null,
+    // Only real gains and drops: an account that never lost rating has no worst drop.
+    maxGain: deltas.some((x) => x > 0) ? Math.max(...deltas) : null,
+    maxDrop: deltas.some((x) => x < 0) ? Math.min(...deltas) : null,
+    provisional: main?.provisional ?? false,
+    league: text(/class="user-league-container">\s*<img[^>]*alt="([^"]+)"/i),
+    dsa: dsa ? { ...dsa, contests: dsaContests ?? null } : null,
+    contestProblems,
+    avgSolvedPerContest: perContest.length ? Math.round((perContest.reduce((a, b) => a + b, 0) / perContest.length) * 10) / 10 : null,
+    learningPaths,
+    practicePaths,
+    badges,
+    recentProblems: codeChefRecentProblems(recent),
     ratingHistory: history,
     calendar: calendarFromMap(calendarMap),
+    activeYears: years,
+    calendarsByYear: Object.fromEntries(years.map((y) => [y, calendarFromMap(yearMaps[y])])),
     calendarSource,
     syncedAt: new Date().toISOString(),
   };
@@ -606,7 +967,20 @@ export async function getCodeChefDetails(handle, { forceRefresh = false } = {}) 
       if (!html.includes("user-details-container")) {
         return { success: false, error: "CodeChef did not return a profile page. Please retry shortly." };
       }
-      return parseCodeChefDetails(html, handle.trim());
+      // Recent submissions come from a separate request; the page still works without them.
+      const recentPages = await Promise.all(
+        [0, 1].map((page) =>
+          fetch(`https://www.codechef.com/recent/user?page=${page}&user_handle=${encodeURIComponent(name)}`, {
+            headers: { "User-Agent": BROWSER_UA, Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
+            signal: timeout(10000),
+          })
+            .then((r) => (r.ok ? r.json() : null))
+            .catch(() => null),
+        ),
+      );
+      const now = Date.now();
+      const recent = recentPages.flatMap((page) => parseCodeChefRecent(page, now));
+      return parseCodeChefDetails(html, handle.trim(), recent);
     } catch (err) {
       return networkError("CodeChef", err);
     }
@@ -616,6 +990,127 @@ export async function getCodeChefDetails(handle, { forceRefresh = false } = {}) 
 /* ---------------------------- GeeksforGeeks ------------------------------ */
 
 const GFG_LEVELS = ["School", "Basic", "Easy", "Medium", "Hard"];
+const GFG_LANGUAGES = {
+  cpp: "C++", c: "C", java: "Java", python: "Python", python3: "Python", javascript: "JavaScript",
+  csharp: "C#", kotlin: "Kotlin", go: "Go", swift: "Swift", php: "PHP", ruby: "Ruby", scala: "Scala",
+  rust: "Rust", typescript: "TypeScript", perl: "Perl",
+};
+const GFG_RECENT = 20;
+
+const gfgLevel = (name) => GFG_LEVELS.find((l) => String(name).toLowerCase().startsWith(l.toLowerCase())) || null;
+export const gfgLanguage = (code) =>
+  GFG_LANGUAGES[String(code || "").toLowerCase()] || (code ? String(code).charAt(0).toUpperCase() + String(code).slice(1) : null);
+// GeeksforGeeks reports solve times in India time, without a zone.
+const gfgTime = (text) => {
+  const m = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2})?)/.exec(String(text || ""));
+  return m ? Date.parse(`${m[1]}T${m[2].length === 5 ? `${m[2]}:00` : m[2]}+05:30`) : null;
+};
+const numOrNull = (v) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
+
+function longestRun(dates) {
+  let best = 0;
+  let run = 0;
+  let prev = null;
+  for (const date of [...dates].sort()) {
+    const ms = Date.parse(`${date}T00:00:00Z`);
+    run = prev !== null && ms - prev === 86400000 ? run + 1 : 1;
+    best = Math.max(best, run);
+    prev = ms;
+  }
+  return best;
+}
+
+/**
+ * GeeksforGeeks stats from the profile-info API (`info`) and the solved-problem list
+ * (`solved`, the `result` of the submissions API: { Level: { id: { slug, pname, lang, user_subtime } } }).
+ */
+export function summarizeGfg(handle, info, solved, now = Date.now()) {
+  const problems = [];
+  for (const [levelName, byId] of Object.entries(solved || {})) {
+    const level = gfgLevel(levelName);
+    for (const [id, p] of Object.entries(byId || {})) {
+      if (!p) continue;
+      const at = gfgTime(p.user_subtime);
+      problems.push({
+        id,
+        name: p.pname || p.slug || "Problem",
+        slug: p.slug || null,
+        url: p.slug ? `https://www.geeksforgeeks.org/problems/${p.slug}/1` : null,
+        level,
+        lang: gfgLanguage(p.lang),
+        date: at ? String(p.user_subtime).slice(0, 10) : null,
+        at,
+      });
+    }
+  }
+  problems.sort((a, b) => (b.at || 0) - (a.at || 0));
+
+  const thisYear = new Date(now + 330 * 60000).getUTCFullYear();
+  const levels = GFG_LEVELS.map((name) => {
+    const list = problems.filter((p) => p.level === name);
+    return {
+      key: name.toLowerCase(),
+      name,
+      count: list.length,
+      thisYear: list.filter((p) => p.date?.startsWith(String(thisYear))).length,
+      lastAt: list.find((p) => p.at)?.at ?? null,
+    };
+  });
+
+  const languages = new Map();
+  for (const p of problems) if (p.lang) languages.set(p.lang, (languages.get(p.lang) || 0) + 1);
+
+  const all = new Map();
+  const yearMaps = {};
+  for (const p of problems) {
+    if (!p.date) continue;
+    addToCalendar(all, p.date);
+    const y = Number(p.date.slice(0, 4));
+    addToCalendar((yearMaps[y] ||= new Map()), p.date);
+  }
+  const years = Object.keys(yearMaps).map(Number).sort((a, b) => b - a);
+  const calendar = calendarFromMap(all);
+  const bestDay = calendar.reduce((best, d) => (!best || d.count > best.count ? d : best), null);
+
+  // Solves in each of the last 12 months, oldest first.
+  const today = new Date(now + 330 * 60000);
+  const months = Array.from({ length: 12 }, (_, i) => {
+    const d = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 11 + i, 1));
+    const key = d.toISOString().slice(0, 7);
+    return { key, count: problems.filter((p) => p.date?.startsWith(key)).length };
+  });
+
+  const total = numOrNull(info?.total_problems_solved);
+  const instituteRank = numOrNull(info?.institute_rank);
+  const created = info?.created_date ? String(info.created_date).slice(0, 10) : null;
+
+  return {
+    success: true,
+    platform: "geeksforgeeks",
+    handle,
+    name: info?.name || null,
+    memberSince: /^\d{4}-\d{2}-\d{2}$/.test(created || "") ? created : null,
+    codingScore: numOrNull(info?.score),
+    monthlyScore: numOrNull(info?.monthly_score),
+    problemsSolved: total ?? problems.length,
+    instituteName: info?.institute_name || null,
+    instituteRank: instituteRank && instituteRank > 0 ? instituteRank : null,
+    potdStreak: numOrNull(info?.pod_solved_current_streak_incl_timemachine ?? info?.pod_solved_current_streak) || 0,
+    potdLongestStreak: numOrNull(info?.pod_solved_longest_streak) || 0,
+    articles: numOrNull(info?.total_articles_published) || 0,
+    levels,
+    languages: [...languages.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
+    recentProblems: problems.slice(0, GFG_RECENT).map(({ date: _date, ...p }) => p),
+    months,
+    activeDays: calendar.length,
+    longestRun: longestRun(calendar.map((d) => d.date)),
+    bestDay,
+    activeYears: years,
+    calendarsByYear: Object.fromEntries(years.map((y) => [y, calendarFromMap(yearMaps[y])])),
+    calendar,
+    syncedAt: new Date(now).toISOString(),
+  };
+}
 
 export async function getGfgDetails(handle, { forceRefresh = false } = {}) {
   if (!isValidGfg(handle)) return { success: false, error: "Invalid GeeksforGeeks handle." };
@@ -623,8 +1118,11 @@ export async function getGfgDetails(handle, { forceRefresh = false } = {}) {
 
   return withCache(`gfg:${name}`, forceRefresh, async () => {
     try {
-      const [profile, subRes] = await Promise.all([
-        getGfgProfile(name, { forceRefresh }),
+      const [infoRes, subRes] = await Promise.all([
+        fetch(`https://authapi.geeksforgeeks.org/api-get/user-profile-info/?handle=${encodeURIComponent(name)}`, {
+          headers: { "User-Agent": BROWSER_UA, Accept: "application/json" },
+          signal: timeout(12000),
+        }).catch(() => null),
         fetch("https://practiceapi.geeksforgeeks.org/api/v1/user/problems/submissions/", {
           method: "POST",
           headers: { "Content-Type": "application/json", "User-Agent": BROWSER_UA },
@@ -632,45 +1130,26 @@ export async function getGfgDetails(handle, { forceRefresh = false } = {}) {
           signal: timeout(12000),
         }).catch(() => null),
       ]);
-      if (!profile.success) return profile;
+      const infoJson = infoRes?.ok ? await infoRes.json().catch(() => null) : null;
+      const subJson = subRes?.ok ? await subRes.json().catch(() => null) : null;
+      let info = infoJson?.data || null;
+      const solved = subJson?.status === "success" ? subJson.result || {} : null;
 
-      const levels = Object.fromEntries(GFG_LEVELS.map((l) => [l, 0]));
-      const calendarMap = new Map();
-      const recent = [];
-      const subData = subRes?.ok ? await subRes.json().catch(() => null) : null;
-      if (subData?.status === "success" && subData.result) {
-        for (const [difficulty, problems] of Object.entries(subData.result)) {
-          const level = GFG_LEVELS.find((l) => difficulty.toLowerCase().startsWith(l.toLowerCase())) || difficulty;
-          const list = Object.values(problems || {});
-          levels[level] = (levels[level] || 0) + list.length;
-          for (const p of list) {
-            if (!p?.user_subtime) continue;
-            const date = String(p.user_subtime).slice(0, 10);
-            if (/^\d{4}-\d{2}-\d{2}$/.test(date)) addToCalendar(calendarMap, date);
-            recent.push({ title: p.pname || "Problem", level, date });
-          }
-        }
+      // The profile-info API is newer; fall back to the profile page when it fails.
+      if (!info) {
+        const profile = await getGfgProfile(name, { forceRefresh });
+        if (!profile.success) return solved ? summarizeGfg(name, null, solved) : profile;
+        info = {
+          score: profile.score,
+          monthly_score: profile.monthlyScore,
+          total_problems_solved: profile.problemsSolved,
+          institute_name: profile.instituteName,
+          institute_rank: profile.instituteRank,
+          pod_solved_current_streak: profile.currentStreak,
+          pod_solved_longest_streak: profile.longestStreak,
+        };
       }
-      recent.sort((a, b) => b.date.localeCompare(a.date));
-      const calendar = calendarFromMap(calendarMap);
-
-      return {
-        success: true,
-        platform: "geeksforgeeks",
-        handle: profile.handle,
-        codingScore: profile.score,
-        monthlyScore: profile.monthlyScore,
-        problemsSolved: profile.problemsSolved,
-        instituteRank: profile.instituteRank && profile.instituteRank !== "—" ? profile.instituteRank : null,
-        instituteName: profile.instituteName || null,
-        potdStreak: profile.currentStreak || 0,
-        potdLongestStreak: profile.longestStreak || 0,
-        levels: GFG_LEVELS.map((l) => ({ name: l, count: levels[l] || 0 })),
-        activeDays: calendar.length,
-        recentProblems: recent.slice(0, 8),
-        calendar,
-        syncedAt: new Date().toISOString(),
-      };
+      return summarizeGfg(name, info, solved || {});
     } catch (err) {
       return networkError("GeeksforGeeks", err);
     }
@@ -701,6 +1180,160 @@ export function parseGitHubContributions(html) {
   return days.sort((a, b) => a.date.localeCompare(b.date));
 }
 
+const decodeEntities = (text) =>
+  String(text || "")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&#x27;/g, "'")
+    .trim();
+
+/** Pinned repositories ("owner/name") and achievements from a GitHub profile page. */
+export function parseGitHubProfile(html) {
+  const pinned = [];
+  for (const block of String(html || "").split("pinned-item-list-item-content").slice(1)) {
+    const m = /href="\/([^/"]+\/[^/"]+)"[^>]*>\s*<span class="repo"/.exec(block);
+    if (m && !pinned.includes(m[1])) pinned.push(m[1]);
+  }
+  const achievements = [];
+  // The sidebar repeats for small screens; keep the first copy of each.
+  for (const m of String(html || "").matchAll(
+    /<a href="[^"]*achievement=([\w-]+)[^"]*"[^>]*>\s*<img src="([^"]+)"[^>]*alt="Achievement: ([^"]+)"[^>]*>(?:\s*<span[^>]*achievement-tier-label[^>]*>\s*x(\d+))?/g,
+  )) {
+    if (achievements.some((a) => a.slug === m[1])) continue;
+    achievements.push({ slug: m[1], name: decodeEntities(m[3]), image: m[2], tier: m[4] ? Number(m[4]) : null });
+  }
+  return { pinned, achievements };
+}
+
+const repoInfo = (r) => ({
+  name: r.name,
+  fullName: r.full_name,
+  url: r.html_url,
+  description: r.description || "",
+  language: r.language || null,
+  stars: r.stargazers_count || 0,
+  forks: r.forks_count || 0,
+  isFork: Boolean(r.fork),
+  pushedAt: r.pushed_at || null,
+});
+
+/**
+ * GitHub stats from the REST user and repo lists, the contribution calendars
+ * (`lastYear` plus one per calendar year in `years`), the profile page and search counts.
+ */
+export function summarizeGitHub({ user, repos = [], lastYear = [], years = {}, profile = {}, search = {} }, now = Date.now()) {
+  const login = user.login;
+  const ownRepos = repos.filter((r) => !r.fork);
+  const languages = new Map();
+  for (const r of ownRepos) if (r.language) languages.set(r.language, (languages.get(r.language) || 0) + 1);
+
+  const streaks = computeStreaks(lastYear, new Date(now));
+  const busiest = lastYear.reduce((best, d) => (d.count > (best?.count || 0) ? d : best), null);
+  const weekdayTotals = [0, 0, 0, 0, 0, 0, 0];
+  for (const d of lastYear) weekdayTotals[new Date(`${d.date}T00:00:00Z`).getUTCDay()] += d.count;
+
+  const activeYears = Object.keys(years)
+    .map(Number)
+    .filter((y) => years[y].some((d) => d.count > 0))
+    .sort((a, b) => b - a);
+  const yearTotals = Object.fromEntries(
+    Object.keys(years).map((y) => [y, years[y].reduce((sum, d) => sum + d.count, 0)]),
+  );
+
+  // Pinned repositories first, in the owner's order; otherwise the most recently pushed of their own.
+  const byName = new Map(repos.map((r) => [r.full_name?.toLowerCase(), r]));
+  const pinned = (profile.pinned || []).map((full) => {
+    const r = byName.get(full.toLowerCase());
+    return r ? repoInfo(r) : { name: full.split("/")[1], fullName: full, url: `https://github.com/${full}`, description: "", language: null, stars: null, forks: null, isFork: false, pushedAt: null };
+  });
+  const showcase = pinned.length
+    ? pinned
+    : [...ownRepos].sort((a, b) => new Date(b.pushed_at || 0) - new Date(a.pushed_at || 0)).slice(0, 6).map(repoInfo);
+
+  // Pull requests to repositories the user doesn't own.
+  const prItems = search.prs?.items || [];
+  const outside = new Map();
+  for (const pr of prItems) {
+    const repo = String(pr.repository_url || "").split("/").slice(-2).join("/");
+    if (!repo || repo.split("/")[0].toLowerCase() === login.toLowerCase()) continue;
+    const entry = outside.get(repo) || { repo, url: `https://github.com/${repo}`, prs: 0, merged: 0, lastAt: null };
+    entry.prs += 1;
+    if (pr.pull_request?.merged_at) entry.merged += 1;
+    if (!entry.lastAt || pr.created_at > entry.lastAt) entry.lastAt = pr.created_at;
+    outside.set(repo, entry);
+  }
+  const prTotal = search.prs?.total ?? null;
+  const allPrsListed = prTotal !== null && prItems.length >= prTotal;
+
+  return {
+    success: true,
+    platform: "github",
+    handle: login,
+    name: user.name || login,
+    avatar: user.avatar_url || null,
+    bio: user.bio || "",
+    company: user.company || null,
+    location: user.location || null,
+    blog: user.blog || null,
+    createdAt: user.created_at ? user.created_at.slice(0, 10) : null,
+    followers: user.followers || 0,
+    following: user.following || 0,
+    publicRepos: user.public_repos || 0,
+    publicGists: user.public_gists || 0,
+    ownRepos: ownRepos.length,
+    forkedRepos: repos.length - ownRepos.length,
+    stars: ownRepos.reduce((s, r) => s + (r.stargazers_count || 0), 0),
+    forks: ownRepos.reduce((s, r) => s + (r.forks_count || 0), 0),
+    totalContributions: lastYear.reduce((sum, d) => sum + d.count, 0),
+    currentStreak: streaks.current,
+    longestStreak: streaks.longest,
+    activeDays: streaks.activeDays,
+    busiestDay: busiest,
+    weekdayTotals,
+    languages: [...languages.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
+    repos: showcase,
+    reposArePinned: pinned.length > 0,
+    achievements: profile.achievements || [],
+    collaboration: {
+      commits: search.commits ?? null,
+      pullRequests: prTotal,
+      // Merged counts only when every pull request came back in the one page fetched.
+      merged: allPrsListed ? prItems.filter((pr) => pr.pull_request?.merged_at).length : null,
+      issues: search.issues ?? null,
+      reviews: search.reviews ?? null,
+    },
+    contributedTo: [...outside.values()].sort((a, b) => b.prs - a.prs || String(b.lastAt).localeCompare(String(a.lastAt))),
+    activeYears,
+    yearTotals,
+    calendarsByYear: Object.fromEntries(activeYears.map((y) => [y, years[y].filter((d) => d.count > 0)])),
+    calendar: lastYear,
+    syncedAt: new Date(now).toISOString(),
+  };
+}
+
+const MAX_GITHUB_YEARS = 8;
+
+async function fetchGitHubCalendar(login, from, to) {
+  const range = from ? `?from=${from}&to=${to}` : "";
+  const res = await fetch(`https://github.com/users/${encodeURIComponent(login)}/contributions${range}`, {
+    headers: { "User-Agent": BROWSER_UA, Accept: "text/html" },
+    signal: timeout(12000),
+  }).catch(() => null);
+  return res?.ok ? parseGitHubContributions(await res.text()) : null;
+}
+
+async function githubSearch(kind, query, perPage = 1) {
+  const res = await fetch(`https://api.github.com/search/${kind}?q=${encodeURIComponent(query)}&per_page=${perPage}`, {
+    headers: GITHUB_HEADERS,
+    signal: timeout(10000),
+  }).catch(() => null);
+  if (!res?.ok) return null;
+  const json = await res.json().catch(() => null);
+  return json && typeof json.total_count === "number" ? json : null;
+}
+
 export async function getGitHubDetails(handle, { forceRefresh = false } = {}) {
   if (!isValidGitHub(handle)) return { success: false, error: "Invalid GitHub handle." };
   const login = handle.trim();
@@ -712,88 +1345,54 @@ export async function getGitHubDetails(handle, { forceRefresh = false } = {}) {
         signal: timeout(10000),
       });
       if (userRes.status === 404) return { success: false, error: `GitHub user '${login}' not found.` };
-      if (userRes.status === 403) return { success: false, error: "GitHub API rate limit reached. Please try again later." };
+      if (userRes.status === 403 || userRes.status === 429) {
+        return { success: false, error: "GitHub API rate limit reached. Please try again later." };
+      }
       if (!userRes.ok) return { success: false, error: `GitHub API responded with status ${userRes.status}.` };
       const user = await userRes.json();
+      const name = user.login;
 
-      const [reposRes, contribRes, eventsRes] = await Promise.all([
-        fetch(`https://api.github.com/users/${encodeURIComponent(login)}/repos?per_page=100&sort=pushed&type=owner`, {
+      const thisYear = new Date().getUTCFullYear();
+      const firstYear = Math.max(Number(String(user.created_at || thisYear).slice(0, 4)) || thisYear, thisYear - MAX_GITHUB_YEARS + 1);
+      const yearList = Array.from({ length: thisYear - firstYear + 1 }, (_, i) => thisYear - i);
+
+      const [reposRes, profileRes, lastYear, yearCalendars, prs, issues, reviews, commits] = await Promise.all([
+        fetch(`https://api.github.com/users/${encodeURIComponent(name)}/repos?per_page=100&sort=pushed&type=owner`, {
           headers: GITHUB_HEADERS,
           signal: timeout(10000),
         }).catch(() => null),
-        fetch(`https://github.com/users/${encodeURIComponent(login)}/contributions`, {
+        fetch(`https://github.com/${encodeURIComponent(name)}`, {
           headers: { "User-Agent": BROWSER_UA, Accept: "text/html" },
-          signal: timeout(10000),
+          signal: timeout(12000),
         }).catch(() => null),
-        fetch(`https://api.github.com/users/${encodeURIComponent(login)}/events/public?per_page=100`, {
-          headers: GITHUB_HEADERS,
-          signal: timeout(10000),
-        }).catch(() => null),
+        fetchGitHubCalendar(name),
+        Promise.all(yearList.map((y) => fetchGitHubCalendar(name, `${y}-01-01`, `${y}-12-31`))),
+        githubSearch("issues", `author:${name} type:pr`, 100),
+        githubSearch("issues", `author:${name} type:issue`),
+        githubSearch("issues", `reviewed-by:${name} type:pr -author:${name}`),
+        githubSearch("commits", `author:${name}`),
       ]);
 
-      const repos = reposRes?.ok ? await reposRes.json() : [];
-      const ownRepos = Array.isArray(repos) ? repos.filter((r) => !r.fork) : [];
-      const languages = {};
-      for (const r of ownRepos) {
-        if (r.language) languages[r.language] = (languages[r.language] || 0) + 1;
-      }
+      const repos = reposRes?.ok ? await reposRes.json().catch(() => []) : [];
+      const profile = profileRes?.ok ? parseGitHubProfile(await profileRes.text()) : {};
+      const years = {};
+      yearList.forEach((y, i) => {
+        if (yearCalendars[i]) years[y] = yearCalendars[i].filter((d) => d.date.startsWith(String(y)));
+      });
 
-      const calendar = contribRes?.ok ? parseGitHubContributions(await contribRes.text()) : [];
-      const streaks = computeStreaks(calendar);
-      const totalContributions = calendar.reduce((sum, d) => sum + d.count, 0);
-      const busiest = calendar.reduce((best, d) => (d.count > (best?.count || 0) ? d : best), null);
-      const weekdayTotals = [0, 0, 0, 0, 0, 0, 0];
-      for (const d of calendar) weekdayTotals[new Date(`${d.date}T00:00:00Z`).getUTCDay()] += d.count;
-
-      const events = eventsRes?.ok ? await eventsRes.json() : [];
-      const activity = { commits: 0, pullRequests: 0, issues: 0, reviews: 0, reposCreated: 0 };
-      for (const e of Array.isArray(events) ? events : []) {
-        if (e.type === "PushEvent") activity.commits += e.payload?.size || e.payload?.commits?.length || 1;
-        else if (e.type === "PullRequestEvent" && e.payload?.action === "opened") activity.pullRequests += 1;
-        else if (e.type === "IssuesEvent" && e.payload?.action === "opened") activity.issues += 1;
-        else if (e.type === "PullRequestReviewEvent") activity.reviews += 1;
-        else if (e.type === "CreateEvent" && e.payload?.ref_type === "repository") activity.reposCreated += 1;
-      }
-
-      return {
-        success: true,
-        platform: "github",
-        handle: user.login,
-        name: user.name || user.login,
-        avatar: user.avatar_url || null,
-        bio: user.bio || "",
-        company: user.company || null,
-        location: user.location || null,
-        createdAt: user.created_at ? user.created_at.slice(0, 10) : null,
-        followers: user.followers || 0,
-        following: user.following || 0,
-        publicRepos: user.public_repos || 0,
-        publicGists: user.public_gists || 0,
-        stars: ownRepos.reduce((s, r) => s + (r.stargazers_count || 0), 0),
-        forks: ownRepos.reduce((s, r) => s + (r.forks_count || 0), 0),
-        totalContributions,
-        currentStreak: streaks.current,
-        longestStreak: streaks.longest,
-        activeDays: streaks.activeDays,
-        busiestDay: busiest,
-        weekdayTotals,
-        languages: Object.entries(languages).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
-        topRepos: [...ownRepos]
-          .sort((a, b) => b.stargazers_count - a.stargazers_count || new Date(b.pushed_at) - new Date(a.pushed_at))
-          .slice(0, 6)
-          .map((r) => ({
-            name: r.name,
-            url: r.html_url,
-            description: r.description || "",
-            language: r.language,
-            stars: r.stargazers_count,
-            forks: r.forks_count,
-            pushedAt: r.pushed_at ? r.pushed_at.slice(0, 10) : null,
-          })),
-        recentActivity: activity,
-        calendar,
-        syncedAt: new Date().toISOString(),
-      };
+      return summarizeGitHub({
+        user,
+        repos: Array.isArray(repos) ? repos : [],
+        lastYear: lastYear || [],
+        years,
+        profile,
+        search: {
+          prs: prs ? { total: prs.total_count, items: prs.items || [] } : null,
+          issues: issues?.total_count ?? null,
+          reviews: reviews?.total_count ?? null,
+          commits: commits?.total_count ?? null,
+        },
+      });
     } catch (err) {
       return networkError("GitHub", err);
     }

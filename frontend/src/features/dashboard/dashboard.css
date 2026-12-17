@@ -327,6 +327,15 @@
   font-size: 12.5px;
   font-weight: 650;
 }
+/* A line under the title that may wrap, for long values such as a Codeforces tier name. */
+.dashboard-metric-breakdown .dashboard-metric-breakdown-sub {
+  margin: -2px 0 2px;
+  color: var(--c-171717);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
 .dashboard-metric-sub--split {
   display: flex;
   flex-wrap: wrap;
@@ -368,7 +377,8 @@
 .dashboard-metric-card--highlight .dashboard-metric-breakdown dt,
 .dashboard-metric-card--highlight .dashboard-metric-empty { color: var(--c-a1a1aa); }
 .dashboard-metric-card--highlight .dashboard-metric-breakdown dd,
-.dashboard-metric-card--highlight .dashboard-metric-breakdown .dashboard-metric-breakdown-title { color: var(--c-fafafa); }
+.dashboard-metric-card--highlight .dashboard-metric-breakdown .dashboard-metric-breakdown-title,
+.dashboard-metric-card--highlight .dashboard-metric-breakdown .dashboard-metric-breakdown-sub { color: var(--c-fafafa); }
 
 /* Star background: one star per CodeChef star, as a faint row behind the card's content. */
 .dashboard-standing {
@@ -404,30 +414,27 @@
 .dashboard-standing-stars svg + svg { margin-left: calc(var(--star) * var(--overlap) * -1); }
 
 .dashboard-standing .dashboard-metric-label { white-space: nowrap; }
-.dashboard-standing-nav {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 4px;
-  font-family: var(--font-mono, monospace);
-  font-size: 10px;
-  color: var(--c-a1a1aa);
+/* Platform arrows: the Daily Challenge's round buttons (.challenge-nav-btn), centred on the card's
+   left and right edges. The rating row steps in from the edges to leave them room. */
+.dashboard-standing > .challenge-nav-btn {
+  position: absolute;
+  /* Level with the rating row, which sits a little below the card's middle (under the label). */
+  top: calc(50% + 14px);
+  z-index: 2;
+  /* The card is dark in light mode; theme.css has the dark-mode colours. */
+  border-color: #4b4b52;
+  background: transparent;
+  color: #d4d4d8;
 }
-.dashboard-standing-nav button {
-  display: inline-grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: var(--c-27272a);
-  color: var(--c-fafafa);
-  cursor: pointer;
-  transition: background 0.15s ease;
+.dashboard-standing > .challenge-nav-btn:hover {
+  background: #27272a;
+  color: #fafafa;
 }
-.dashboard-standing-nav button:hover { background: var(--c-3f3f46, #3f3f46); }
+.dashboard-standing > .challenge-nav-btn.is-prev { left: 6px; }
+.dashboard-standing > .challenge-nav-btn.is-next { right: 6px; }
+.dashboard-standing.has-nav .dashboard-metric-split { margin-inline: 18px; }
+/* A slightly smaller rating leaves a gap beside the arrows on narrow cards. */
+.dashboard-standing.has-nav .dashboard-metric-val { font-size: calc(clamp(26px, 2.5vw, 36px) * 0.88); }
 
 .dashboard-trend-section {
   padding: 22px 24px;

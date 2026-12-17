@@ -7,11 +7,12 @@ const DIFFICULTIES = [
 /**
  * Splits 100 marks between difficulties in proportion to the problems solved, by largest
  * remainder, so they always add up to 100. Any difficulty with a solve gets at least one mark.
+ * `levels` lists the difficulties as { key, name }; LeetCode's three are the default.
  */
-export function splitMarks(solved, marks = 100) {
-  const total = DIFFICULTIES.reduce((sum, { key }) => sum + (solved[key] || 0), 0);
-  if (!total) return DIFFICULTIES.map((d) => ({ ...d, count: 0, marks: 0 }));
-  const parts = DIFFICULTIES.map((d) => {
+export function splitMarks(solved, marks = 100, levels = DIFFICULTIES) {
+  const total = levels.reduce((sum, { key }) => sum + (solved[key] || 0), 0);
+  if (!total) return levels.map((d) => ({ ...d, count: 0, marks: 0 }));
+  const parts = levels.map((d) => {
     const exact = ((solved[d.key] || 0) / total) * marks;
     return { ...d, count: solved[d.key] || 0, marks: Math.floor(exact), rest: exact % 1 };
   });

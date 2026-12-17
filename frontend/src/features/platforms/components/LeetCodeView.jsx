@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Heatmap } from "./charts.jsx";
 import { splitMarks } from "./splitMarks.js";
+import { LanguageList } from "./LanguageList.jsx";
 import "./leetcode-view.css";
 
 const DIFFICULTIES = [
@@ -13,17 +14,6 @@ const LEVELS = [
   { key: "intermediate", name: "Intermediate" },
   { key: "advanced", name: "Advanced" },
 ];
-
-// Devicon folder for each language name LeetCode uses.
-const LANGUAGE_ICONS = {
-  "C++": "cplusplus", C: "c", Java: "java", Python: "python", Python3: "python", "C#": "csharp",
-  JavaScript: "javascript", TypeScript: "typescript", PHP: "php", Swift: "swift", Kotlin: "kotlin",
-  Dart: "dart", Go: "go", Ruby: "ruby", Scala: "scala", Rust: "rust", Racket: "racket", Erlang: "erlang",
-  Elixir: "elixir", MySQL: "mysql", "MS SQL Server": "microsoftsqlserver", Oracle: "oracle",
-  PostgreSQL: "postgresql", Pandas: "pandas", Bash: "bash",
-};
-// Black logos that need lightening on a dark background.
-const MONO_ICONS = new Set(["rust"]);
 
 const num = (v) => (v === null || v === undefined ? "—" : Number(v).toLocaleString());
 const pct = (v, digits = 1) => (v === null || v === undefined ? "—" : `${Number(v).toFixed(digits).replace(/\.0$/, "")}%`);
@@ -286,29 +276,7 @@ function TopicIndex({ topics, languages, badges }) {
           </div>
         );
       })}
-      {languages?.length ? (
-        <ul className="lc-langs lc-lang-list" aria-label="Problems solved per language">
-          {languages.map((l) => {
-            const icon = LANGUAGE_ICONS[l.name];
-            return (
-              <li key={l.name} title={`${l.name}: ${plural(l.count, "problem")}`}>
-                {icon ? (
-                  <img
-                    src={`https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/${icon}/${icon}-original.svg`}
-                    alt={l.name}
-                    className={MONO_ICONS.has(icon) ? "is-mono" : undefined}
-                    loading="lazy"
-                    draggable={false}
-                  />
-                ) : (
-                  <span className="lc-lang-name">{l.name}</span>
-                )}
-                <strong>{num(l.count)}</strong>
-              </li>
-            );
-          })}
-        </ul>
-      ) : null}
+      <LanguageList languages={languages} />
       {badges?.length ? (
         <p className="lc-langs">
           Badges:{" "}
