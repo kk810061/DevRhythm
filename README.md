@@ -33,6 +33,15 @@ Settings go in `backend/.env` (copy `backend/.env.example` to start):
 - `JWT_SECRET`: any long random string
 - `GITHUB_TOKEN` (optional): a GitHub token with no extra permissions. Without it, GitHub allows only 60 requests an hour.
 
+## Deploy to Vercel
+
+The frontend and the API deploy together as one Vercel project. `vercel.json` builds the site, and `api/index.js` runs the Express API as a serverless function.
+
+1. Create a free MongoDB Atlas database, and under Network Access allow `0.0.0.0/0` so Vercel can reach it.
+2. Import this repository on Vercel and keep the default settings.
+3. Add the environment variables `MONGODB_URI`, `JWT_SECRET` and (optionally) `GITHUB_TOKEN`.
+4. Deploy. Every push to `main` deploys again.
+
 ## Checks
 
 ```bash
