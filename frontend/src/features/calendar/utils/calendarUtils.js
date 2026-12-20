@@ -172,3 +172,37 @@ export function computeEventStatus(dateStr, timeStr = "", declaredStatus = "") {
 
   return declaredStatus === "Live" ? "Live" : "Upcoming";
 }
+
+// Minutes after midnight for times like "08:00 pm IST (1.5 hrs)" or
+// "20:00 IST"; null when the text has no clock time ("5 days left").
+export function timeOfDayMinutes(timeStr) {
+  if (typeof timeStr !== "string") return null;
+  const match = timeStr.match(/^\s*(\d{1,2}):(\d{2})\s*(am|pm)?\b/i);
+  if (!match) return null;
+  let hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  const meridiem = match[3]?.toLowerCase();
+  if (minutes > 59 || hours > 23 || (meridiem && (hours < 1 || hours > 12))) return null;
+  if (meridiem === "pm" && hours !== 12) hours += 12;
+  if (meridiem === "am" && hours === 12) hours = 0;
+  return hours * 60 + minutes;
+}
+
+// Short label for a day cell, e.g. "8:00 AM"; null when there is no clock time.
+export function formatChipTime(timeStr) {
+  const total = timeOfDayMinutes(timeStr);
+  if (total === null) return null;
+  const hours = Math.floor(total / 60);
+  const minutes = String(total % 60).padStart(2, "0");
+  return `${hours % 12 || 12}:${minutes} ${hours < 12 ? "AM" : "PM"}`;
+}
+
+// Same-day order: by start time, events without a clock time last.
+export function compareByTimeOfDay(a, b) {
+  const ta = timeOfDayMinutes(a.time);
+  const tb = timeOfDayMinutes(b.time);
+  if (ta === tb) return 0;
+  if (ta === null) return 1;
+  if (tb === null) return -1;
+  return ta - tb;
+}

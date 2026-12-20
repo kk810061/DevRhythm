@@ -7,7 +7,7 @@ import { CalendarPage } from "../features/calendar";
 import { DashboardPage } from "../features/dashboard";
 import { PlatformsPage } from "../features/platforms";
 import { AuthPage } from "../features/auth";
-import { ProfilePage } from "../features/profile";
+import { ConnectPlatforms, ProfilePage } from "../features/profile";
 import { NotFoundPage } from "../features/notfound";
 import { AppShell } from "../shared/components/AppShell.jsx";
 import { AppProvider, useAppContext } from "../shared/context/AppContext.jsx";
@@ -18,6 +18,7 @@ function AppContent() {
     activePage,
     setActivePage,
     closeAuthPage,
+    isConnectingPlatforms,
   } = useAppContext();
 
   const handleNavigate = (page) => {
@@ -33,6 +34,11 @@ function AppContent() {
 
   if (activePage === "auth") {
     return <AuthPage onClose={closeAuthPage} />;
+  }
+
+  // Right after sign-up, before anything else.
+  if (isConnectingPlatforms) {
+    return <ConnectPlatforms />;
   }
 
   const knownPages = ["overview", "platforms", "calendar", "profile"];

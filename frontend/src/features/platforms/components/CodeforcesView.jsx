@@ -3,6 +3,7 @@ import { Heatmap, RatingChart } from "./charts.jsx";
 import { LanguageList } from "./LanguageList.jsx";
 import { CF_RANKS, nextRank, rankFor } from "./ranks.js";
 import { RankLadder } from "./RankLadder.jsx";
+import { NoContestRating } from "./NoContestRating.jsx";
 import "./leetcode-view.css";
 import "./codeforces-view.css";
 
@@ -108,17 +109,22 @@ function ContestRecord({ d }) {
     },
   ];
 
+  if (d.ratingHistoryMissing) {
+    return (
+      <NoContestRating>
+        Codeforces didn't send your rating history this time, so the chart and
+        contest record can't be shown. Refresh to try again.
+      </NoContestRating>
+    );
+  }
+
   if (!d.contests) {
     return (
-      <section className="cf-no-contests">
-        <header className="lc-section-head">
-          <h3>Contests</h3>
-        </header>
-        <p className="lc-empty">
-          No rated rounds yet. Your rating history and contest record show up
-          here after your first rated contest.
-        </p>
-      </section>
+      <NoContestRating link={{ href: "https://codeforces.com/contests", text: "See upcoming Codeforces rounds" }}>
+        No contest rating yet. Codeforces rates you after your first rated
+        round, and your rating history and contest record show up here after
+        that.
+      </NoContestRating>
     );
   }
 

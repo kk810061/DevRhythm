@@ -438,15 +438,21 @@
   color: var(--pn-pill-ink);
 }
 
+/* An invisible copy of the links, read for its full width. Clipped to nothing so it never
+   widens the page on narrow screens; its list keeps its natural width inside. */
 .pill-nav__measure {
   position: absolute;
   top: 0;
   left: 0;
   display: flex;
   gap: 2px;
+  width: 0;
+  height: 0;
+  overflow: hidden;
   visibility: hidden;
   pointer-events: none;
 }
+.pill-nav__measure > * { flex: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .pill-nav__face,

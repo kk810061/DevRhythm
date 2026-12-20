@@ -6,6 +6,7 @@ import { isValidHandle as isValidLeetCode } from "./leetcodeService.js";
 import { isValidHandle as isValidCodeChef } from "./codechefService.js";
 import { isValidHandle as isValidGfg, getGfgProfile } from "./gfgService.js";
 import { isValidHandle as isValidGitHub } from "./githubService.js";
+import { gitHubRateLimitMessage, githubApiHeaders, isGitHubRateLimited } from "./githubApi.js";
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const cache = new Map();
@@ -55,14 +56,17 @@ export function computeStreaks(calendar, today = new Date()) {
   return { current, longest, activeDays: active.size };
 }
 
-function withCache(key, forceRefresh, loader) {
+function withCache(key, forceRefresh, loader, { ttl = CACHE_TTL_MS } = {}) {
   const now = Date.now();
   const hit = cache.get(key);
-  if (!forceRefresh && hit && now - hit.timestamp < CACHE_TTL_MS) {
+  if (!forceRefresh && hit && now - hit.timestamp < ttl) {
     return Promise.resolve({ ...hit.data, cached: true });
   }
   return loader().then((data) => {
-    if (data?.success) cache.set(key, { timestamp: now, data });
+    // A partial result (rating history missing) isn't cached, so the next load tries again.
+    if (data?.success && !data.ratingHistoryMissing) cache.set(key, { timestamp: now, data });
+    // Rate limited: the last good result, however old, beats an error.
+    if (data?.rateLimited && hit) return { ...hit.data, cached: true, stale: true, warning: data.error };
     return data;
   });
 }
@@ -112,6 +116,67 @@ const LEETCODE_DETAILS_QUERY = `
 `;
 
 const LEETCODE_SLUG = /^[a-z0-9-]{1,120}$/;
+
+/**
+ * LeetCode contest rating and record. LeetCode lists every contest in the history, so only
+ * attended ones are kept. Returns `contest: null` until the user has a rating.
+ */
+function mostCommon(values) {
+  const counts = new Map();
+  for (const v of values) counts.set(v, (counts.get(v) || 0) + 1);
+  return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0];
+}
+
+export function summarizeLeetCodeContests(ranking, historyRaw) {
+  const history = (historyRaw || [])
+    .filter((h) => h?.attended && h.contest?.startTime && Number.isFinite(h.rating))
+    .sort((a, b) => a.contest.startTime - b.contest.startTime)
+    .map((h) => ({
+      date: toIsoDate(new Date(h.contest.startTime * 1000)),
+      name: h.contest.title,
+      rating: Math.round(h.rating),
+      // A rank of 0 means LeetCode has no rank for that contest.
+      rank: h.ranking > 0 ? h.ranking : null,
+      solved: h.problemsSolved ?? null,
+      total: h.totalProblems ?? null,
+    }));
+
+  if (!ranking || !Number.isFinite(ranking.rating) || !(ranking.attendedContestsCount > 0)) {
+    return { contest: null, ratingHistory: history };
+  }
+
+  const changes = history.slice(1).map((h, i) => h.rating - history[i].rating);
+  const ranks = history.map((h) => h.rank).filter(Boolean);
+  const peak = history.reduce((best, h) => (!best || h.rating > best.rating ? h : best), null);
+  const withScore = history.filter((h) => h.solved !== null && h.total);
+  const latest = history[history.length - 1];
+
+  return {
+    contest: {
+      rating: Math.round(ranking.rating),
+      globalRank: ranking.globalRanking || null,
+      totalParticipants: ranking.totalParticipants || null,
+      topPercentage: ranking.topPercentage ?? null,
+      attended: ranking.attendedContestsCount,
+      badge: ranking.badge?.name || null,
+      peakRating: peak ? Math.max(peak.rating, Math.round(ranking.rating)) : Math.round(ranking.rating),
+      peakContest: peak && peak.rating >= Math.round(ranking.rating) ? peak.name : null,
+      bestRank: ranks.length ? Math.min(...ranks) : null,
+      latestRank: latest?.rank ?? null,
+      latestContest: latest?.name || null,
+      lastChange: changes.length ? changes[changes.length - 1] : null,
+      maxGain: changes.some((c) => c > 0) ? Math.max(...changes) : null,
+      maxDrop: changes.some((c) => c < 0) ? Math.min(...changes) : null,
+      avgSolved: withScore.length
+        ? Math.round((withScore.reduce((sum, h) => sum + h.solved, 0) / withScore.length) * 10) / 10
+        : null,
+      // The usual number of problems; a few early contests had more.
+      problemsPerContest: withScore.length ? mostCommon(withScore.map((h) => h.total)) : null,
+      fullSolves: withScore.filter((h) => h.solved === h.total).length,
+    },
+    ratingHistory: history,
+  };
+}
 
 /**
  * Second LeetCode request: the heatmap for each year the user was active, and difficulty and
@@ -274,17 +339,10 @@ export async function getLeetCodeDetails(handle, { forceRefresh = false } = {}) 
         (user.tagProblemCounts?.[level] || []).map((t) => ({ name: t.tagName, solved: t.problemsSolved, level }))
       );
 
-      const contest = json.data?.userContestRanking;
-      const history = (json.data?.userContestRankingHistory || [])
-        .filter((h) => h.attended)
-        .map((h) => ({
-          date: toIsoDate(new Date(h.contest.startTime * 1000)),
-          name: h.contest.title,
-          rating: Math.round(h.rating),
-          rank: h.ranking,
-          solved: h.problemsSolved,
-          total: h.totalProblems,
-        }));
+      const { contest, ratingHistory: history } = summarizeLeetCodeContests(
+        json.data?.userContestRanking,
+        json.data?.userContestRankingHistory,
+      );
 
       const recentAll = (json.data?.recentSubmissionList || []).filter((x) => x?.timestamp && LEETCODE_SLUG.test(x.titleSlug || ""));
       const recentAcList = (json.data?.recentAcSubmissionList || []).filter((x) => x?.timestamp && LEETCODE_SLUG.test(x.titleSlug || ""));
@@ -357,18 +415,7 @@ export async function getLeetCodeDetails(handle, { forceRefresh = false } = {}) 
         activeYears,
         calendarsByYear,
         badges: (user.badges || []).map((b) => b.displayName),
-        contest: contest
-          ? {
-              rating: Math.round(contest.rating),
-              globalRank: contest.globalRanking,
-              totalParticipants: contest.totalParticipants,
-              topPercentage: contest.topPercentage,
-              attended: contest.attendedContestsCount,
-              badge: contest.badge?.name || null,
-              // A rank of 0 means LeetCode has no rank for that contest.
-              bestRank: history.some((h) => h.rank > 0) ? Math.min(...history.filter((h) => h.rank > 0).map((h) => h.rank)) : null,
-            }
-          : null,
+        contest,
         ratingHistory: history,
         calendar,
         solvedCalendar,
@@ -666,10 +713,12 @@ export async function getCodeforcesDetails(handle, { forceRefresh = false } = {}
     try {
       const [info] = await cfApi(`user.info?handles=${encodeURIComponent(name)}`);
       const [ratingChanges, submissions] = await Promise.all([
-        cfApi(`user.rating?handle=${encodeURIComponent(name)}`).catch(() => []),
+        cfApi(`user.rating?handle=${encodeURIComponent(name)}`).catch(() => null),
         cfApi(`user.status?handle=${encodeURIComponent(name)}`).catch(() => []),
       ]);
-      return summarizeCodeforces(info, ratingChanges, submissions);
+      const summary = summarizeCodeforces(info, ratingChanges || [], submissions);
+      // Rated, but Codeforces didn't send the rating history this time.
+      return { ...summary, ratingHistoryMissing: ratingChanges === null && info.rating != null };
     } catch (err) {
       if (err.isApi) {
         const notFound = /not found/i.test(err.message);
@@ -733,22 +782,93 @@ function parsePathCards(block) {
   );
 }
 
-/** One rating block (CodeChef rating or DSA rating): value, highest and the two ranks. */
+/**
+ * One rating block (CodeChef rating or DSA rating): value, highest and the two ranks.
+ * Returns null when the page has no such block; `rating` is null when it reads "NA".
+ */
 function parseRatingBlock(block) {
   if (!block) return null;
   const rating = block.match(/class="rating-number"[^>]*>\s*([0-9]+)(\?)?/i);
-  if (!rating) return null;
   const highest = block.match(/Highest Rating\s*([0-9]+)/i);
+  // Each rank sits in its own list item: the number, then its label.
   const rank = (label) => {
-    const m = block.match(new RegExp(`<strong>\\s*([0-9]+|Inactive)\\s*</strong>[\\s\\S]{0,80}?${label}`, "i"));
+    const item = block.split(/<li[\s>]/i).find((li) => new RegExp(label, "i").test(li));
+    const m = item?.match(/<strong>\s*([0-9]+|Inactive)\s*<\/strong>/i);
     return m ? (/^[0-9]+$/.test(m[1]) ? Number(m[1]) : m[1]) : null;
   };
+  const stars = block.match(/class="rating-star">([\s\S]*?)<\/div>/);
+  const division = block.match(/\((Div\s*[0-9]+)\)/i);
   return {
-    rating: Number(rating[1]),
-    provisional: Boolean(rating[2]),
-    highest: highest ? Number(highest[1]) : null,
+    rating: rating ? Number(rating[1]) : null,
+    provisional: Boolean(rating?.[2]),
+    // CodeChef shows "Highest Rating 0" before the first rated contest.
+    highest: highest && Number(highest[1]) > 0 ? Number(highest[1]) : null,
+    stars: stars ? (stars[1].match(/&#9733;|★/g) || []).length : 0,
+    division: division ? division[1] : null,
     globalRank: rank("Global Rank"),
     countryRank: rank("Country Rank"),
+  };
+}
+
+/** The HTML of one element, found by id, up to the end of its rank list. */
+function ratingBlockById(html, id) {
+  return html.match(new RegExp(`id="${id}"[\\s\\S]*?</ul>`, "i"))?.[0] || null;
+}
+
+/** A JSON value assigned to `"key":` in the page's settings script, or null. */
+function jsonAfterKey(html, key) {
+  const start = html.indexOf(`"${key}":`);
+  if (start < 0) return null;
+  let i = html.indexOf("{", start);
+  if (i < 0) return null;
+  const from = i;
+  let depth = 0;
+  let inString = false;
+  for (; i < html.length; i++) {
+    const ch = html[i];
+    if (inString) {
+      if (ch === "\\") i++;
+      else if (ch === '"') inString = false;
+    } else if (ch === '"') inString = true;
+    else if (ch === "{") depth++;
+    else if (ch === "}" && --depth === 0) {
+      try {
+        return JSON.parse(html.slice(from, i + 1));
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
+/** Rating history entries as CodeChef lists them, oldest first. */
+function codeChefHistory(entries) {
+  return (Array.isArray(entries) ? entries : [])
+    .filter((r) => r && r.code !== "RATING_SHIFT_TO_ELO_RATING_CODE")
+    .map((r) => ({
+      date: padDate(r.end_date) || padDate(`${r.getyear}-${r.getmonth}-${r.getday}`),
+      name: r.name,
+      code: r.code,
+      rating: parseInt(r.rating, 10),
+      rank: parseInt(r.rank, 10),
+    }))
+    .filter((r) => r.date && Number.isFinite(r.rating));
+}
+
+/** Best, median and latest rank, and rating changes, for one rating history. */
+function codeChefRecord(history) {
+  const ranks = history.map((h) => h.rank).filter((r) => Number.isFinite(r) && r > 0).sort((a, b) => a - b);
+  const deltas = history.slice(1).map((h, i) => h.rating - history[i].rating);
+  const latest = history[history.length - 1];
+  return {
+    bestRank: ranks.length ? ranks[0] : null,
+    medianRank: ranks.length ? ranks[Math.floor((ranks.length - 1) / 2)] : null,
+    latestRank: latest && Number.isFinite(latest.rank) && latest.rank > 0 ? latest.rank : null,
+    lastChange: deltas.length ? deltas[deltas.length - 1] : null,
+    // Only real gains and drops: an account that never lost rating has no worst drop.
+    maxGain: deltas.some((x) => x > 0) ? Math.max(...deltas) : null,
+    maxDrop: deltas.some((x) => x < 0) ? Math.min(...deltas) : null,
   };
 }
 
@@ -848,16 +968,10 @@ export function parseCodeChefDetails(html, handle, recent = []) {
     return m ? m[1].trim() : null;
   };
 
-  const ratings = parseJsArray(html, "all_rating");
-  const history = ratings
-    .map((r) => ({
-      date: padDate(r.end_date) || padDate(`${r.getyear}-${r.getmonth}-${r.getday}`),
-      name: r.name,
-      code: r.code,
-      rating: parseInt(r.rating, 10),
-      rank: parseInt(r.rank, 10),
-    }))
-    .filter((r) => r.date && Number.isFinite(r.rating));
+  // CP and DSA histories, as the page's rating chart has them; `all_rating` is the older copy of CP.
+  const byKind = jsonAfterKey(html, "date_versus_rating") || {};
+  const history = codeChefHistory(byKind.all?.length ? byKind.all : parseJsArray(html, "all_rating"));
+  const dsaHistory = codeChefHistory(byKind.dsa_monday);
 
   const daily = parseJsArray(html, "userDailySubmissionsStats");
   const calendarMap = new Map();
@@ -871,18 +985,13 @@ export function parseCodeChefDetails(html, handle, recent = []) {
     for (const h of history) addToCalendar(calendarMap, h.date);
   }
 
-  const starText = text(/class="rating-star">([\s\S]*?)<\/div>/);
-  const stars = starText ? (starText.match(/&#9733;|★/g) || []).length : 0;
-  const rankValue = (label) => {
-    const m = html.match(new RegExp(`<strong>\\s*([0-9]+|Inactive)\\s*</strong>[\\s\\S]{0,120}?${label}`, "i"));
-    return m ? m[1] : null;
-  };
-
-  const deltas = history.slice(1).map((h, i) => h.rating - history[i].rating);
-
-  const main = parseRatingBlock(html.match(/<div class="rating-header[\s\S]*?<\/ul>/i)?.[0]);
-  const dsaBlock = html.match(/id="rating-block-dsa[^"]*"[\s\S]*?<\/ul>/i)?.[0];
-  const dsa = parseRatingBlock(dsaBlock);
+  // Each rating is read only from its own block, so a DSA rating is never taken for the
+  // CodeChef rating. Older pages have a single block without these ids.
+  const cpBlock = ratingBlockById(html, "rating-block-all");
+  const main = parseRatingBlock(
+    cpBlock || (html.includes("rating-block-dsa") ? null : html.match(/<div class="rating-header[\s\S]*?<\/ul>/i)?.[0]),
+  );
+  const dsaBlock = parseRatingBlock(ratingBlockById(html, "rating-block-dsa[^\"]*"));
   const dsaContests = num(/No\. of DSA Contests Participated:\s*<b>\s*([0-9]+)/i);
 
   // Problems solved in each contest, as CodeChef lists them under "Contests (N)".
@@ -906,7 +1015,10 @@ export function parseCodeChefDetails(html, handle, recent = []) {
     }
   }
   const years = Object.keys(yearMaps).map(Number).sort((a, b) => b - a);
-  const ranks = history.map((h) => h.rank).filter((r) => Number.isFinite(r) && r > 0).sort((a, b) => a - b);
+  const rating = main?.rating ?? null;
+  const contests = history.length || num(/Contests\s*\(([0-9]+)\)/i) || 0;
+  const dsaRating = dsaBlock?.rating ?? null;
+  const dsaCount = dsaHistory.length || dsaContests || 0;
 
   return {
     success: true,
@@ -915,24 +1027,34 @@ export function parseCodeChefDetails(html, handle, recent = []) {
     name: text(/<h1 class="h2-style"[^>]*>([^<]+)<\/h1>/) || handle,
     country: text(/<span class="user-country-name"[^>]*>([^<]+)<\/span>/),
     institution: text(/Institution:<\/label>\s*<span>([^<]+)<\/span>/i),
-    rating: num(/class="rating-number"[^>]*>\s*([0-9]+)/i),
-    highestRating: num(/Highest Rating\s*([0-9]+)/i),
-    stars,
-    division: text(/\((Div\s*[0-9]+)\)/i),
-    globalRank: main?.globalRank ?? rankValue("Global Rank"),
-    countryRank: main?.countryRank ?? rankValue("Country Rank"),
+    rating,
+    highestRating: main?.highest ?? null,
+    stars: main?.stars ?? 0,
+    division: main?.division ?? null,
+    globalRank: main?.globalRank ?? null,
+    countryRank: main?.countryRank ?? null,
     problemsSolved: num(/Total Problems Solved:\s*([0-9]+)/i),
-    contests: num(/Contests\s*\(([0-9]+)\)/i) ?? history.length,
-    bestRank: ranks.length ? ranks[0] : null,
-    medianRank: ranks.length ? ranks[Math.floor((ranks.length - 1) / 2)] : null,
-    latestRank: history.length ? history[history.length - 1].rank : null,
-    lastChange: history.length > 1 ? history[history.length - 1].rating - history[history.length - 2].rating : null,
-    // Only real gains and drops: an account that never lost rating has no worst drop.
-    maxGain: deltas.some((x) => x > 0) ? Math.max(...deltas) : null,
-    maxDrop: deltas.some((x) => x < 0) ? Math.min(...deltas) : null,
+    contests,
+    // Rated, but the rating history couldn't be read from the profile page.
+    ratingHistoryMissing: rating !== null && contests > 0 && history.length === 0,
+    ...codeChefRecord(history),
     provisional: main?.provisional ?? false,
     league: text(/class="user-league-container">\s*<img[^>]*alt="([^"]+)"/i),
-    dsa: dsa ? { ...dsa, contests: dsaContests ?? null } : null,
+    // The DSA rating has its own value, ranks and history. Null when the page has no DSA block.
+    dsa: dsaBlock
+      ? {
+          rating: dsaRating,
+          highest: dsaBlock.highest,
+          provisional: dsaBlock.provisional,
+          stars: dsaBlock.stars,
+          globalRank: dsaBlock.globalRank,
+          countryRank: dsaBlock.countryRank,
+          contests: dsaCount,
+          ratingHistory: dsaHistory,
+          ratingHistoryMissing: dsaRating !== null && dsaCount > 0 && dsaHistory.length === 0,
+          ...codeChefRecord(dsaHistory),
+        }
+      : null,
     contestProblems,
     avgSolvedPerContest: perContest.length ? Math.round((perContest.reduce((a, b) => a + b, 0) / perContest.length) * 10) / 10 : null,
     learningPaths,
@@ -1158,11 +1280,8 @@ export async function getGfgDetails(handle, { forceRefresh = false } = {}) {
 
 /* -------------------------------- GitHub --------------------------------- */
 
-const GITHUB_HEADERS = {
-  Accept: "application/vnd.github.v3+json",
-  "User-Agent": "DevRhythm/1.0 (Developer Stats Dashboard)",
-  ...(process.env.GITHUB_TOKEN ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` } : {}),
-};
+// Each GitHub load spends several API requests, so results are kept longer than for other platforms.
+const GITHUB_CACHE_TTL_MS = 20 * 60 * 1000;
 
 export function parseGitHubContributions(html) {
   const counts = new Map();
@@ -1326,7 +1445,7 @@ async function fetchGitHubCalendar(login, from, to) {
 
 async function githubSearch(kind, query, perPage = 1) {
   const res = await fetch(`https://api.github.com/search/${kind}?q=${encodeURIComponent(query)}&per_page=${perPage}`, {
-    headers: GITHUB_HEADERS,
+    headers: githubApiHeaders(),
     signal: timeout(10000),
   }).catch(() => null);
   if (!res?.ok) return null;
@@ -1341,12 +1460,12 @@ export async function getGitHubDetails(handle, { forceRefresh = false } = {}) {
   return withCache(`github:${login.toLowerCase()}`, forceRefresh, async () => {
     try {
       const userRes = await fetch(`https://api.github.com/users/${encodeURIComponent(login)}`, {
-        headers: GITHUB_HEADERS,
+        headers: githubApiHeaders(),
         signal: timeout(10000),
       });
       if (userRes.status === 404) return { success: false, error: `GitHub user '${login}' not found.` };
-      if (userRes.status === 403 || userRes.status === 429) {
-        return { success: false, error: "GitHub API rate limit reached. Please try again later." };
+      if (isGitHubRateLimited(userRes)) {
+        return { success: false, rateLimited: true, error: gitHubRateLimitMessage(userRes) };
       }
       if (!userRes.ok) return { success: false, error: `GitHub API responded with status ${userRes.status}.` };
       const user = await userRes.json();
@@ -1358,7 +1477,7 @@ export async function getGitHubDetails(handle, { forceRefresh = false } = {}) {
 
       const [reposRes, profileRes, lastYear, yearCalendars, prs, issues, reviews, commits] = await Promise.all([
         fetch(`https://api.github.com/users/${encodeURIComponent(name)}/repos?per_page=100&sort=pushed&type=owner`, {
-          headers: GITHUB_HEADERS,
+          headers: githubApiHeaders(),
           signal: timeout(10000),
         }).catch(() => null),
         fetch(`https://github.com/${encodeURIComponent(name)}`, {
@@ -1396,7 +1515,7 @@ export async function getGitHubDetails(handle, { forceRefresh = false } = {}) {
     } catch (err) {
       return networkError("GitHub", err);
     }
-  });
+  }, { ttl: GITHUB_CACHE_TTL_MS });
 }
 
 /* --------------------------- Combined activity --------------------------- */

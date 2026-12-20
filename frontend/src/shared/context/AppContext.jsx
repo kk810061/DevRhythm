@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   checkSession,
   fetchHealth,
@@ -26,6 +26,29 @@ import { fetchCombinedActivity } from "../services/platformDetailsService.js";
 const AppContext = createContext(undefined);
 
 const SIGN_IN_REQUIRED = "Sign in to save your data.";
+
+// Set when an account is created and cleared once the "connect your platforms" card is
+// finished or skipped. Kept per account, so reloading before then still shows the card.
+const connectPlatformsKey = (userId) => `devrhythm_connect_platforms_${userId}`;
+
+function readConnectPlatformsPending(userId) {
+  if (!userId) return false;
+  try {
+    return localStorage.getItem(connectPlatformsKey(userId)) === "pending";
+  } catch {
+    return false;
+  }
+}
+
+function writeConnectPlatformsPending(userId, pending) {
+  if (!userId) return;
+  try {
+    if (pending) localStorage.setItem(connectPlatformsKey(userId), "pending");
+    else localStorage.removeItem(connectPlatformsKey(userId));
+  } catch {
+    // Storage blocked: the card then shows only until this tab reloads.
+  }
+}
 
 function getPlatformSyncTime(data) {
   const timestamp = data?.syncedAt || data?.updatedAt;
@@ -190,7 +213,16 @@ export function AppProvider({ children }) {
     }
     // Update the URL first so the page reads its query string when it mounts.
     setActivePageState(page);
+    setNavigationCount((n) => n + 1);
   };
+
+  // Moving to another page starts it at the top; otherwise the new page opens at the
+  // scroll depth of the old one (the platform cards sit low on the Overview page).
+  // Back and forward are left to the browser's own scroll restoration.
+  const [navigationCount, setNavigationCount] = useState(0);
+  useLayoutEffect(() => {
+    if (navigationCount) window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }, [navigationCount]);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -213,6 +245,7 @@ export function AppProvider({ children }) {
   const closeAuthPage = () => setActivePage(authReturnPage);
 
   const [profile, setProfile] = useState(EMPTY_PROFILE);
+  const [isConnectingPlatforms, setIsConnectingPlatforms] = useState(false);
   const [growthStats, setGrowthStats] = useState(EMPTY_GROWTH_STATS);
   const [contests, setContests] = useState([]);
   const [contestsError, setContestsError] = useState("");
@@ -318,6 +351,7 @@ export function AppProvider({ children }) {
   const startUserSession = (sessionUser) => {
     setUser(sessionUser);
     setProfile(profileFromUser(sessionUser));
+    setIsConnectingPlatforms(readConnectPlatformsPending(sessionUser._id));
     setGrowthStats({ ...EMPTY_GROWTH_STATS, ...(sessionUser.growth || {}) });
     applyCalendar(sessionUser.calendar);
     loadGrowthLogs();
@@ -330,6 +364,7 @@ export function AppProvider({ children }) {
   const resetUserState = () => {
     setUser(null);
     setProfile(EMPTY_PROFILE);
+    setIsConnectingPlatforms(false);
     setGrowthStats(EMPTY_GROWTH_STATS);
     setCustomEvents([]);
     setReminderIds([]);
@@ -406,8 +441,18 @@ export function AppProvider({ children }) {
 
   const register = async (userData) => {
     const data = await registerUser(userData);
-    if (data.user) startUserSession(data.user);
+    if (data.user) {
+      writeConnectPlatformsPending(data.user._id, true);
+      startUserSession(data.user);
+    }
     return data;
+  };
+
+  // Closes the first-run "connect your platforms" card (saved or skipped) and opens the home page.
+  const finishConnectingPlatforms = () => {
+    writeConnectPlatformsPending(user?._id, false);
+    setIsConnectingPlatforms(false);
+    setActivePage("overview");
   };
 
   const logout = async () => {
@@ -917,6 +962,8 @@ export function AppProvider({ children }) {
         logout,
         profile,
         updateProfile,
+        isConnectingPlatforms,
+        finishConnectingPlatforms,
         growthStats,
         setDailyGoal,
         syncCodeChefData,

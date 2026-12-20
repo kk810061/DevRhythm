@@ -9,6 +9,9 @@ export const PLATFORMS = [
 
 export const PLATFORM_IDS = PLATFORMS.map((p) => p.id);
 
+// What a platform username may contain; an empty value means "not connected".
+export const HANDLE_PATTERN = /^[A-Za-z0-9_.-]*$/;
+
 export function platformLogo(platform, isDark) {
   return `https://cdn.simpleicons.org/${isDark && platform.darkLogo ? platform.darkLogo : platform.logo}`;
 }

@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { cfLanguageFamily, summarizeCodeforces } from "../src/services/platformDetailsService.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cfLanguageFamily, getCodeforcesDetails, summarizeCodeforces } from "../src/services/platformDetailsService.js";
 
 const at = (iso) => Date.parse(`${iso}T12:00:00Z`) / 1000;
 const sub = (iso, problem, verdict, participantType = "PRACTICE", lang = "C++17 (GCC 7-32)") => ({
@@ -87,3 +87,41 @@ describe("summarizeCodeforces", () => {
     expect(cfLanguageFamily("Java 21 64bit")).toBe("Java");
   });
 });
+
+describe("getCodeforcesDetails rating history", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const stub = (ratingOk) =>
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url) => {
+        const path = String(url);
+        if (path.includes("user.info")) {
+          return { status: 200, json: async () => ({ status: "OK", result: [{ handle: "rated_one", rating: 1450, maxRating: 1500, rank: "specialist", maxRank: "specialist" }] }) };
+        }
+        if (path.includes("user.rating")) {
+          return ratingOk
+            ? { status: 200, json: async () => ({ status: "OK", result: [{ contestId: 1, contestName: "Round 1", rank: 900, oldRating: 1400, newRating: 1450, ratingUpdateTimeSeconds: 1780000000 }] }) }
+            : { status: 503, json: async () => { throw new Error("busy"); } };
+        }
+        return { status: 200, json: async () => ({ status: "OK", result: [] }) };
+      }),
+    );
+
+  it("flags a rated account whose history didn't load", async () => {
+    stub(false);
+    const d = await getCodeforcesDetails("rated_one", { forceRefresh: true });
+    expect(d.success).toBe(true);
+    expect(d.rating).toBe(1450);
+    expect(d.ratingHistory).toEqual([]);
+    expect(d.ratingHistoryMissing).toBe(true);
+  });
+
+  it("doesn't flag it when the history loads", async () => {
+    stub(true);
+    const d = await getCodeforcesDetails("rated_one", { forceRefresh: true });
+    expect(d.ratingHistory).toHaveLength(1);
+    expect(d.ratingHistoryMissing).toBe(false);
+  });
+});
+

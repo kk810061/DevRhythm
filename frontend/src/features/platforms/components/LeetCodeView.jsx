@@ -1,8 +1,10 @@
 import { useMemo, useState } from "react";
-import { Heatmap } from "./charts.jsx";
+import { Heatmap, RatingChart } from "./charts.jsx";
 import { splitMarks } from "./splitMarks.js";
 import { LanguageList } from "./LanguageList.jsx";
+import { NoContestRating } from "./NoContestRating.jsx";
 import "./leetcode-view.css";
+import "./codeforces-view.css";
 
 const DIFFICULTIES = [
   { key: "easy", name: "Easy" },
@@ -18,6 +20,8 @@ const LEVELS = [
 const num = (v) => (v === null || v === undefined ? "—" : Number(v).toLocaleString());
 const pct = (v, digits = 1) => (v === null || v === undefined ? "—" : `${Number(v).toFixed(digits).replace(/\.0$/, "")}%`);
 const plural = (n, word) => `${num(n)} ${word}${n === 1 ? "" : "s"}`;
+const signed = (v) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${num(Math.abs(v))}`;
+const has = (v) => v !== null && v !== undefined;
 
 /* ------------------------------- Standing -------------------------------- */
 
@@ -134,6 +138,67 @@ function Readings({ d }) {
         </div>
       ))}
     </dl>
+  );
+}
+
+/* -------------------------------- Contests -------------------------------- */
+
+function ContestRecord({ d }) {
+  const c = d.contest;
+  const history = d.ratingHistory || [];
+
+  if (!c || !history.length) {
+    return (
+      <NoContestRating link={{ href: "https://leetcode.com/contest/", text: "See LeetCode's upcoming contests" }}>
+        No contest rating yet. LeetCode rates you after your first weekly or biweekly contest, and your rating history
+        and contest record show up here after that.
+      </NoContestRating>
+    );
+  }
+
+  // Only figures the account actually has: one contest has no gain or drop yet.
+  const record = [
+    { label: "Peak rating", value: num(c.peakRating) },
+    has(c.bestRank) ? { label: "Best rank", value: num(c.bestRank) } : null,
+    has(c.lastChange)
+      ? { label: "Last change", value: signed(c.lastChange), tone: c.lastChange > 0 ? "up" : c.lastChange < 0 ? "down" : null }
+      : null,
+    has(c.latestRank) ? { label: "Latest rank", value: num(c.latestRank) } : null,
+    has(c.avgSolved) ? { label: "Problems solved per contest", value: `${c.avgSolved} of ${c.problemsPerContest}` } : null,
+    has(c.avgSolved) ? { label: "Contests with every problem solved", value: num(c.fullSolves) } : null,
+    has(c.maxGain) ? { label: "Biggest gain", value: signed(c.maxGain), tone: "up" } : null,
+    has(c.maxDrop) ? { label: "Worst drop", value: signed(c.maxDrop), tone: "down" } : null,
+  ].filter(Boolean);
+
+  const standing = [
+    c.globalRank ? `Ranked #${num(c.globalRank)}${c.totalParticipants ? ` of ${num(c.totalParticipants)}` : ""} worldwide` : null,
+    c.badge ? `${c.badge} badge` : null,
+  ].filter(Boolean);
+
+  return (
+    <section className="lc-columns cf-contests">
+      <div className="cf-history">
+        <header className="lc-section-head">
+          <h3>Rating history</h3>
+          <span className="lc-section-aside">{plural(c.attended, "contest")} attended</span>
+        </header>
+        <RatingChart points={history} />
+      </div>
+      <div className="cf-record">
+        <header className="lc-section-head">
+          <h3>Contest record</h3>
+        </header>
+        <dl className="cf-record-list">
+          {record.map((r) => (
+            <div key={r.label}>
+              <dt>{r.label}</dt>
+              <dd className={r.tone ? `is-${r.tone}` : undefined}>{r.value}</dd>
+            </div>
+          ))}
+        </dl>
+        {standing.length ? <p className="lc-contest-standing">{standing.join(". ")}.</p> : null}
+      </div>
+    </section>
   );
 }
 
@@ -300,6 +365,7 @@ export function LeetCodeView({ d }) {
       <Standing solved={d.solved} available={d.available.all} beats={d.beats || {}} />
       <DifficultyLedger d={d} />
       <Readings d={d} />
+      <ContestRecord d={d} />
       <ActivityByYear d={d} />
       <div className="lc-columns">
         <RecentProblems problems={d.recentProblems} />

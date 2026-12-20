@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Heatmap, RatingChart } from "./charts.jsx";
 import { RankLadder } from "./RankLadder.jsx";
+import { NoContestRating } from "./NoContestRating.jsx";
 import { CC_RANKS, nextRank, rankFor } from "./ranks.js";
 import "./leetcode-view.css";
 import "./codeforces-view.css";
@@ -11,24 +12,94 @@ const signed = (v) => (v === null || v === undefined ? "—" : `${v > 0 ? "+" : 
 const plural = (n, word) => `${num(n)} ${word}${n === 1 ? "" : "s"}`;
 const starVar = (rating) => rankFor(CC_RANKS, rating)?.color || "var(--c-70706d)";
 
+/* ------------------------------ Rating tracks ------------------------------ */
+
+/**
+ * CodeChef keeps two separate ratings: the CodeChef (CP) rating and the DSA rating. Each has its
+ * own value, ranks and contest history; the page shows one at a time.
+ */
+function ratingTrack(d, kind) {
+  if (kind === "dsa") {
+    const x = d.dsa || {};
+    return {
+      kind,
+      name: "DSA rating",
+      rating: x.rating ?? null,
+      highest: x.highest ?? null,
+      provisional: Boolean(x.provisional),
+      division: null,
+      globalRank: x.globalRank ?? null,
+      countryRank: x.countryRank ?? null,
+      contests: x.contests || 0,
+      ratingHistory: x.ratingHistory || [],
+      ratingHistoryMissing: Boolean(x.ratingHistoryMissing),
+      bestRank: x.bestRank ?? null,
+      latestRank: x.latestRank ?? null,
+      lastChange: x.lastChange ?? null,
+      maxGain: x.maxGain ?? null,
+      maxDrop: x.maxDrop ?? null,
+      avgSolvedPerContest: null,
+      contestWord: "rated DSA contest",
+    };
+  }
+  return {
+    kind: "cp",
+    name: "CodeChef rating",
+    rating: d.rating ?? null,
+    highest: d.highestRating ?? null,
+    provisional: Boolean(d.provisional),
+    division: d.division || null,
+    globalRank: d.globalRank ?? null,
+    countryRank: d.countryRank ?? null,
+    contests: d.contests || 0,
+    ratingHistory: d.ratingHistory || [],
+    ratingHistoryMissing: Boolean(d.ratingHistoryMissing),
+    bestRank: d.bestRank ?? null,
+    latestRank: d.latestRank ?? null,
+    lastChange: d.lastChange ?? null,
+    maxGain: d.maxGain ?? null,
+    maxDrop: d.maxDrop ?? null,
+    avgSolvedPerContest: d.avgSolvedPerContest ?? null,
+    contestWord: "rated contest",
+  };
+}
+
+const isRated = (t) => t.rating !== null && t.contests > 0;
+
+function RatingSwitch({ kind, onChange }) {
+  return (
+    <div className="lc-years cc-rating-switch" role="group" aria-label="Rating shown">
+      {[
+        { key: "cp", label: "CodeChef rating" },
+        { key: "dsa", label: "DSA rating" },
+      ].map((o) => (
+        <button key={o.key} type="button" aria-pressed={kind === o.key} onClick={() => onChange(o.key)}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /* -------------------------------- Standing -------------------------------- */
 
-function Standing({ d }) {
-  const rated = d.rating !== null && d.rating !== undefined && d.contests > 0;
-  const band = rankFor(CC_RANKS, d.rating);
-  const next = rated ? nextRank(CC_RANKS, d.rating) : null;
-  const showPeak = rated && d.highestRating && d.highestRating !== d.rating;
+function Standing({ t, league, switcher }) {
+  const rated = isRated(t);
+  const band = rankFor(CC_RANKS, t.rating);
+  const next = rated ? nextRank(CC_RANKS, t.rating) : null;
+  const showPeak = rated && t.highest && t.highest !== t.rating;
 
   return (
-    <section className="lc-standing" aria-label="Your CodeChef rating">
+    <section className="lc-standing" aria-label={`Your ${t.name}`}>
+      {switcher}
       <div className="lc-standing-head">
-        <p className="cf-rating" style={{ "--r": starVar(d.rating) }}>
-          <span className="lc-solved-num">{rated ? d.rating : "Unrated"}</span>
+        <p className="cf-rating" style={{ "--r": starVar(t.rating) }}>
+          <span className="lc-solved-num">{rated ? t.rating : "Unrated"}</span>
           {rated ? (
             <span className="cf-rating-rank">
               {band.name}
-              {d.division ? <span className="cc-division">{d.division}</span> : null}
-              {d.provisional ? (
+              {t.division ? <span className="cc-division">{t.division}</span> : null}
+              {t.provisional ? (
                 <span className="cc-provisional" title="CodeChef marks a rating provisional until it has settled over a few contests.">
                   Provisional
                 </span>
@@ -39,30 +110,35 @@ function Standing({ d }) {
         <div className="cf-standing-side">
           <p className="lc-standing-line">
             {!rated ? (
-              "Take part in a rated contest to get your first rating."
+              t.kind === "dsa" ? (
+                "Take part in a rated DSA contest to get your first DSA rating."
+              ) : (
+                "Take part in a rated contest to get your first rating."
+              )
             ) : next ? (
               <>
                 <strong>{plural(next.needed, "point")}</strong> to {next.name}.
               </>
             ) : null}
           </p>
-          {showPeak || d.league ? (
+          {showPeak || league ? (
             <p className="cf-peak">
               {showPeak ? (
                 <>
-                  Highest <strong style={{ color: starVar(d.highestRating) }}>{d.highestRating}</strong>
+                  Highest <strong style={{ color: starVar(t.highest) }}>{t.highest}</strong>
                 </>
               ) : null}
-              {showPeak && d.league ? ", " : null}
-              {d.league || null}
+              {showPeak && league ? ", " : null}
+              {league || null}
             </p>
           ) : null}
         </div>
       </div>
       <RankLadder
+        key={t.kind}
         ranks={CC_RANKS}
-        rating={rated ? d.rating : null}
-        maxRating={rated ? d.highestRating : null}
+        rating={rated ? t.rating : null}
+        maxRating={rated ? t.highest : null}
         describe={(r) => `${r.name}: ${r.from === 0 ? "below 1400" : `${r.from}+`}`}
       />
     </section>
@@ -71,38 +147,47 @@ function Standing({ d }) {
 
 /* --------------------------------- Contests -------------------------------- */
 
-function ContestRecord({ d }) {
-  if (!d.contests || !d.ratingHistory?.length) {
+function ContestRecord({ t }) {
+  const dsa = t.kind === "dsa";
+  if (t.ratingHistoryMissing) {
     return (
-      <section className="cf-no-contests">
-        <header className="lc-section-head">
-          <h3>Contests</h3>
-        </header>
-        <p className="lc-empty">No rated contests yet. Your rating history and contest record show up here after your first rated contest.</p>
-      </section>
+      <NoContestRating>
+        CodeChef's profile page didn't include your {dsa ? "DSA rating" : "rating"} history this time, so the chart and
+        contest record can't be shown. Refresh to try again.
+      </NoContestRating>
+    );
+  }
+
+  if (!t.contests || !t.ratingHistory.length) {
+    return (
+      <NoContestRating link={{ href: "https://www.codechef.com/contests", text: "See upcoming CodeChef contests" }}>
+        {dsa
+          ? "No DSA rating yet. CodeChef gives you a DSA rating after your first rated DSA contest, and your DSA rating history and contest record show up here after that."
+          : "No contest rating yet. CodeChef rates you after your first rated contest, and your rating history and contest record show up here after that."}
+      </NoContestRating>
     );
   }
 
   // Only figures the account actually has: a single contest has no gain or drop yet.
   const record = [
-    { label: "Best rank", value: num(d.bestRank) },
-    { label: "Latest rank", value: num(d.latestRank) },
-    d.lastChange !== null && d.lastChange !== undefined
-      ? { label: "Last change", value: signed(d.lastChange), tone: d.lastChange > 0 ? "up" : d.lastChange < 0 ? "down" : null }
+    { label: "Best rank", value: num(t.bestRank) },
+    { label: "Latest rank", value: num(t.latestRank) },
+    t.lastChange !== null
+      ? { label: "Last change", value: signed(t.lastChange), tone: t.lastChange > 0 ? "up" : t.lastChange < 0 ? "down" : null }
       : null,
-    d.avgSolvedPerContest !== null && d.avgSolvedPerContest !== undefined ? { label: "Problems per contest", value: d.avgSolvedPerContest } : null,
-    d.maxGain !== null && d.maxGain !== undefined ? { label: "Biggest gain", value: signed(d.maxGain), tone: "up" } : null,
-    d.maxDrop !== null && d.maxDrop !== undefined ? { label: "Worst drop", value: signed(d.maxDrop), tone: "down" } : null,
+    t.avgSolvedPerContest !== null ? { label: "Problems per contest", value: t.avgSolvedPerContest } : null,
+    t.maxGain !== null ? { label: "Biggest gain", value: signed(t.maxGain), tone: "up" } : null,
+    t.maxDrop !== null ? { label: "Worst drop", value: signed(t.maxDrop), tone: "down" } : null,
   ].filter(Boolean);
 
   return (
     <section className="lc-columns cf-contests">
       <div className="cf-history">
         <header className="lc-section-head">
-          <h3>Rating history</h3>
-          <span className="lc-section-aside">{plural(d.contests, "rated contest")}</span>
+          <h3>{dsa ? "DSA rating history" : "Rating history"}</h3>
+          <span className="lc-section-aside">{plural(t.contests, t.contestWord)}</span>
         </header>
-        <RatingChart points={d.ratingHistory} />
+        <RatingChart points={t.ratingHistory} valueLabel={t.name} />
       </div>
       <div className="cf-record">
         <header className="lc-section-head">
@@ -123,34 +208,24 @@ function ContestRecord({ d }) {
 
 /* -------------------------------- Readings -------------------------------- */
 
-function Readings({ d }) {
+function Readings({ d, t }) {
   const rankText = (r) => (typeof r === "number" ? `#${num(r)}` : num(r));
+  const by = t.kind === "dsa" ? "By DSA rating" : "By CodeChef rating";
+  // CodeChef lists "Inactive" ranks even for a rating the account never had.
+  const globalRank = isRated(t) ? t.globalRank : null;
+  const countryRank = isRated(t) ? t.countryRank : null;
   const items = [
     {
       value: num(d.problemsSolved),
       label: "problems solved",
-      sub: d.contests ? `${plural(d.contests, "rated contest")} entered` : "In practice so far",
+      sub: t.contests ? `${plural(t.contests, t.contestWord)} entered` : "In practice so far",
     },
     {
-      value: d.globalRank ? rankText(d.globalRank) : "Unranked",
+      value: globalRank ? rankText(globalRank) : "Unranked",
       label: "global rank",
-      // With a DSA rating the country rank has no card of its own, so it rides along here.
-      sub: !d.globalRank
-        ? "Ranks appear after your first rated contest"
-        : d.dsa && d.countryRank
-          ? `${rankText(d.countryRank)} in ${d.country || "your country"}`
-          : "By rating",
+      sub: globalRank ? by : t.kind === "dsa" ? "Ranks appear after your first rated DSA contest" : "Ranks appear after your first rated contest",
     },
-    d.dsa
-      ? {
-          value: d.dsa.rating ?? "—",
-          label: "DSA rating",
-          sub: d.dsa.contests ? `From ${plural(d.dsa.contests, "DSA contest")}` : "From DSA contests",
-          color: starVar(d.dsa.rating),
-        }
-      : d.countryRank
-        ? { value: rankText(d.countryRank), label: "country rank", sub: d.country || "By rating" }
-        : null,
+    countryRank ? { value: rankText(countryRank), label: "country rank", sub: d.country || by } : null,
     d.institution ? { value: d.institution, label: "institution", sub: d.country || "From your CodeChef profile", text: true } : null,
   ].filter(Boolean);
   return (
@@ -158,11 +233,7 @@ function Readings({ d }) {
       {items.map((item) => (
         <div key={item.label} className="lc-reading">
           <dt>{item.label}</dt>
-          <dd
-            className={item.text ? "is-text" : undefined}
-            style={item.color ? { color: item.color } : undefined}
-            title={item.text ? item.value : undefined}
-          >
+          <dd className={item.text ? "is-text" : undefined} title={item.text ? item.value : undefined}>
             {item.value}
           </dd>
           <dd className="lc-reading-sub cf-reading-sub" title={item.sub}>
@@ -373,11 +444,18 @@ function ContestProblems({ contests }) {
 /* ---------------------------------- View ---------------------------------- */
 
 export function CodeChefView({ d }) {
+  const [picked, setPicked] = useState(null);
+  const hasDsa = Boolean(d.dsa);
+  // Open on the rating the account has: DSA when only the DSA rating is set.
+  const preferred = !isRated(ratingTrack(d, "cp")) && hasDsa && isRated(ratingTrack(d, "dsa")) ? "dsa" : "cp";
+  const kind = hasDsa ? picked || preferred : "cp";
+  const t = ratingTrack(d, kind);
+
   return (
     <div className="lc-view cc-view">
-      <Standing d={d} />
-      <ContestRecord d={d} />
-      <Readings d={d} />
+      <Standing t={t} league={d.league} switcher={hasDsa ? <RatingSwitch kind={kind} onChange={setPicked} /> : null} />
+      <ContestRecord t={t} />
+      <Readings d={d} t={t} />
       <ActivityByYear d={d} />
       <Learning d={d} />
       <div className="lc-columns">

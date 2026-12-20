@@ -8,6 +8,8 @@
   --lc-medium: #c98500;
   --lc-hard: #e0294b;
   --lc-off: var(--c-dededb);
+  --cf-up: #1f8f2a;
+  --cf-down: #e0294b;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   border: 1px solid var(--c-dededb);
@@ -20,6 +22,8 @@
   --lc-easy: #2cc8b5;
   --lc-medium: #ffbe2e;
   --lc-hard: #ff5d78;
+  --cf-up: #4cc35a;
+  --cf-down: #ff5d78;
 }
 
 .lc-view > * + * {
@@ -620,4 +624,17 @@
   color: var(--c-262626);
   font-size: 13px;
   font-weight: 550;
+}
+
+/* -------------------------------- Contests -------------------------------- */
+.lc-contest-standing {
+  margin: 14px 0 0;
+  color: var(--c-70706d);
+  font-size: 13px;
+}
+
+.cf-no-contests .lc-empty a {
+  color: inherit;
+  font-weight: 600;
+  text-underline-offset: 3px;
 }

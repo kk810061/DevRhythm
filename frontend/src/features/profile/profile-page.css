@@ -213,7 +213,7 @@
   box-shadow: none;
 }
 .profile-handle-box input:focus,
-.profile-handle-box input:focus-visible { outline: none !important; box-shadow: none; }
+.profile-handle-box input:focus-visible { outline: none !important; box-shadow: none !important; }
 
 .profile-icon-button {
   display: inline-grid;

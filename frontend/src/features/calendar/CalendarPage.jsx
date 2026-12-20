@@ -22,6 +22,8 @@ import { ErrorState } from "../../shared/components/ErrorState.jsx";
 import { useAppContext } from "../../shared/context/AppContext.jsx";
 import { PageSkeleton } from "../../shared/components/PageSkeleton.jsx";
 import {
+  compareByTimeOfDay,
+  formatChipTime,
   formatMonthYear,
   formatSelectedDateHeading,
   generateMonthGrid,
@@ -105,6 +107,7 @@ export function CalendarPage() {
       }
       map.get(dateKey).push(evt);
     }
+    for (const dayEvents of map.values()) dayEvents.sort(compareByTimeOfDay);
     return map;
   }, [calendarEvents, categoryFilter, searchQuery]);
 
@@ -415,14 +418,16 @@ export function CalendarPage() {
                             ? "chip-deadline"
                             : "chip-default";
 
+                        const chipTime = formatChipTime(evt.time);
+
                         return (
                           <div
                             key={evt.id}
                             className={`cell-event-chip ${chipClass}`}
-                            title={`${evt.title} - ${evt.time}`}
+                            title={evt.time ? `${evt.title} - ${evt.time}` : evt.title}
                           >
                             <span>{evt.title}</span>
-                            {evt.time && <span className="chip-time">{evt.time.split(" ")[0]}</span>}
+                            {chipTime && <span className="chip-time">{chipTime}</span>}
                           </div>
                         );
                       })}

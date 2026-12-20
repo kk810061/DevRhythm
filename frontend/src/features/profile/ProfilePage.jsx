@@ -15,12 +15,10 @@ import { useAppContext } from "../../shared/context/AppContext.jsx";
 import { EmptyState } from "../../shared/components/EmptyState.jsx";
 import { PageSkeleton } from "../../shared/components/PageSkeleton.jsx";
 import { useTheme } from "../../shared/theme/theme.js";
-import { PLATFORMS, platformLogo, readHandles } from "../platforms/platformMeta.js";
+import { HANDLE_PATTERN, PLATFORMS, platformLogo, readHandles } from "../platforms/platformMeta.js";
 import { AVATARS, avatarSrc, fallbackAvatarKey, isPresetAvatar } from "../../shared/avatars.js";
 import Matrix from "../../components/ui/Matrix.jsx";
 import "./profile-page.css";
-
-const HANDLE_PATTERN = /^[A-Za-z0-9_.-]*$/;
 
 const MAX_AVATAR_FILE_SIZE = 8 * 1024 * 1024;
 const MAX_AVATAR_SIZE = 170 * 1024;
@@ -84,11 +82,11 @@ function createAvatarImage(file) {
 const CODE_GLYPHS = "0101010101010101ABCDEF{}[]()<>/\\=;+-*&|!?#$_:.%~^";
 
 /** Code-rain backdrop that fills the page area behind the profile panel. */
-function ProfileBackdrop() {
+export function ProfileBackdrop({ className = "profile-backdrop" }) {
   const { isDark } = useTheme();
   return (
     <Matrix
-      className="profile-backdrop"
+      className={className}
       glyphs={CODE_GLYPHS}
       color={isDark ? "#2fe38a" : "#0f8a55"}
       headColor={isDark ? "#e6fff0" : "#06301d"}

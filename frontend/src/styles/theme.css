@@ -494,7 +494,7 @@ h1, h2, h3, h4, h5, h6 { font-family: var(--font-heading); }
 .calendar-page-container .event-tags-container > span { color: var(--c-4c4c49) !important; background: var(--c-f1f1ef) !important; border-color: var(--c-dededb) !important; }
 .calendar-page-container .agenda-events-list { max-height: none; overflow: visible; padding: 0; }
 .calendar-page-container .calendar-glass-card { min-width: 0; padding: 17px; }
-.calendar-page-container .agenda-section { min-width: 0; display: grid; gap: 10px; }
+.calendar-page-container .agenda-section { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .calendar-page-container .event-accordion-card { box-shadow: 0 4px 16px var(--sh-000000-a035) !important; }
 .calendar-page-container .event-accordion-card.expanded { border-color: var(--c-aaa9a4) !important; }
 .calendar-page-container .agenda-count-badge { color: var(--c-343434) !important; background: var(--c-f0f0ed) !important; border-color: var(--c-dededb) !important; }

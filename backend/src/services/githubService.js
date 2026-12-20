@@ -1,10 +1,9 @@
-const cache = new Map();
-const CACHE_TTL_MS = 3 * 60 * 1000;
+import { gitHubRateLimitMessage, githubApiHeaders, isGitHubRateLimited } from "./githubApi.js";
 
-const API_HEADERS = {
-  Accept: "application/vnd.github.v3+json",
-  "User-Agent": "DevRhythm/1.0 (Developer Stats Dashboard)",
-};
+const cache = new Map();
+// Each sync spends two GitHub API requests; see githubApi.js for the hourly allowance.
+const CACHE_TTL_MS = 20 * 60 * 1000;
+
 
 const BROWSER_HEADERS = {
   "User-Agent":
@@ -43,7 +42,7 @@ export async function getGitHubProfile(handle, options = {}) {
   try {
 
     const userRes = await fetch(`https://api.github.com/users/${encodeURIComponent(normalizedHandle)}`, {
-      headers: API_HEADERS,
+      headers: githubApiHeaders(),
       signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined,
     });
 
@@ -52,6 +51,13 @@ export async function getGitHubProfile(handle, options = {}) {
         success: false,
         error: `GitHub user '${normalizedHandle}' not found. Please verify the handle.`,
       };
+    }
+
+    if (isGitHubRateLimited(userRes)) {
+      const error = gitHubRateLimitMessage(userRes);
+      // The last good result, however old, beats an error.
+      if (cache.has(cacheKey)) return { ...cache.get(cacheKey).data, cached: true, stale: true, warning: error };
+      return { success: false, rateLimited: true, error };
     }
 
     if (!userRes.ok) {
@@ -129,7 +135,7 @@ export async function getGitHubProfile(handle, options = {}) {
       const eventsRes = await fetch(
         `https://api.github.com/users/${encodeURIComponent(normalizedHandle)}/events/public?per_page=15`,
         {
-          headers: API_HEADERS,
+          headers: githubApiHeaders(),
           signal: AbortSignal.timeout ? AbortSignal.timeout(6000) : undefined,
         }
       );
