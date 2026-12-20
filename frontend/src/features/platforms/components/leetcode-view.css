@@ -1,0 +1,640 @@
+/*
+ * LeetCode stats. One surface, divided by hairlines instead of boxed into cards.
+ * The 100-mark standing scale is the one bold element; everything else stays quiet.
+ * Difficulty colours follow LeetCode's own teal, amber and rose.
+ */
+.lc-view {
+  --lc-easy: #0c9a8b;
+  --lc-medium: #c98500;
+  --lc-hard: #e0294b;
+  --lc-off: var(--c-dededb);
+  --cf-up: #1f8f2a;
+  --cf-down: #e0294b;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border: 1px solid var(--c-dededb);
+  border-radius: 18px;
+  background: var(--c-ffffff);
+  overflow: hidden;
+}
+
+:root[data-theme="dark"] .lc-view {
+  --lc-easy: #2cc8b5;
+  --lc-medium: #ffbe2e;
+  --lc-hard: #ff5d78;
+  --cf-up: #4cc35a;
+  --cf-down: #ff5d78;
+}
+
+.lc-view > * + * {
+  border-top: 1px solid var(--c-dededb);
+}
+
+.lc-d-easy { --d: var(--lc-easy); }
+.lc-d-medium { --d: var(--lc-medium); }
+.lc-d-hard { --d: var(--lc-hard); }
+
+.lc-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 16px;
+}
+
+.lc-section-head h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.lc-section-aside {
+  color: var(--c-70706d);
+  font-size: 12px;
+}
+
+/* ------------------------------- Standing -------------------------------- */
+.lc-standing {
+  padding: clamp(22px, 3vw, 34px) clamp(20px, 3vw, 36px) 26px;
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--pc) 9%, transparent), transparent 55%),
+    var(--c-ffffff);
+}
+
+.lc-standing-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px 32px;
+}
+
+.lc-solved {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 0;
+}
+
+.lc-solved-num {
+  font-size: clamp(56px, 7vw, 88px);
+  font-weight: 600;
+  line-height: 0.85;
+  letter-spacing: -0.065em;
+  font-variant-numeric: tabular-nums;
+}
+
+.lc-solved-of {
+  max-width: 12em;
+  color: var(--c-70706d);
+  font-size: 14px;
+  line-height: 1.3;
+}
+
+.lc-standing-line {
+  max-width: 30em;
+  margin: 0 0 4px;
+  color: var(--c-444444, #444);
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.lc-standing-line strong {
+  color: var(--c-171717);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.lc-scale {
+  margin-top: 26px;
+}
+
+.lc-ticks {
+  display: grid;
+  grid-template-columns: repeat(100, minmax(0, 1fr));
+  gap: clamp(1px, 0.25vw, 3px);
+  height: 46px;
+}
+
+.lc-ticks i {
+  border-radius: 2px;
+  background: var(--d);
+  animation: lc-fill 0.5s ease-out both;
+  animation-delay: calc(var(--i) * 9ms);
+}
+
+@keyframes lc-fill {
+  from {
+    opacity: 0.25;
+    transform: scaleY(0.55);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lc-ticks i {
+    animation: none;
+  }
+}
+
+/* ------------------------------ Difficulty ledger ------------------------------ */
+.lc-ledger {
+  padding: 8px clamp(20px, 3vw, 36px) 18px;
+}
+
+.lc-ledger-row {
+  display: grid;
+  grid-template-columns: 120px repeat(5, minmax(0, 1fr));
+  align-items: center;
+  gap: 16px;
+  padding: 12px 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.lc-ledger-row + .lc-ledger-row {
+  border-top: 1px dashed var(--c-dededb);
+}
+
+.lc-ledger-labels {
+  padding: 10px 0 6px;
+  color: var(--c-70706d);
+  font-size: 12px;
+}
+
+.lc-ledger-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--d);
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.lc-ledger-name::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--d);
+  transform: rotate(45deg);
+}
+
+.lc-ledger-solved {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  column-gap: 6px;
+}
+
+.lc-ledger-solved strong {
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+}
+
+.lc-ledger-solved small {
+  color: var(--c-70706d);
+  font-size: 13px;
+}
+
+/* How much of this difficulty's catalogue is solved. */
+.lc-ledger-cell {
+  color: var(--c-262626);
+  font-size: 14px;
+}
+
+.lc-ledger-cell.has-unsolved {
+  color: var(--d);
+  font-weight: 650;
+}
+
+/* -------------------------------- Readings -------------------------------- */
+.lc-readings {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+}
+
+.lc-reading {
+  display: flex;
+  flex-direction: column;
+  padding: 20px clamp(20px, 3vw, 36px);
+}
+
+.lc-reading + .lc-reading {
+  border-left: 1px solid var(--c-dededb);
+}
+
+.lc-reading dt {
+  order: 2;
+  color: var(--c-262626);
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.lc-reading dd {
+  margin: 0;
+}
+
+.lc-reading dd:not(.lc-reading-sub) {
+  order: 1;
+  display: flex;
+  align-items: flex-end;
+  /* Same box for every value, numbers and topic names alike, so the labels below line up. */
+  height: 34px;
+  line-height: 1.15;
+  margin-bottom: 2px;
+  font-size: 26px;
+  font-weight: 650;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.lc-reading dd.is-text {
+  display: block;
+  padding-top: 8px;
+  overflow: hidden;
+  font-size: clamp(16px, 1.25vw, 21px);
+  letter-spacing: -0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lc-reading-sub {
+  order: 3;
+  margin-top: 4px;
+  color: var(--c-70706d);
+  font-size: 12px;
+}
+
+/* ------------------------------ Activity ------------------------------ */
+.lc-activity {
+  padding: 22px clamp(20px, 3vw, 36px);
+}
+
+.lc-years {
+  display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--c-f8f8f6);
+}
+
+.lc-years button {
+  min-height: 0;
+  padding: 5px 11px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--c-70706d);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.lc-years button:hover {
+  color: var(--c-171717);
+}
+
+.lc-years button[aria-pressed="true"] {
+  background: var(--c-ffffff);
+  color: var(--c-171717);
+  box-shadow: 0 1px 4px var(--sh-000000-a030);
+}
+
+/* ------------------------- Recent problems and topics ------------------------- */
+.lc-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+}
+
+.lc-recent,
+.lc-topics {
+  padding: 22px clamp(20px, 3vw, 36px) 26px;
+}
+
+.lc-topics {
+  border-left: 1px solid var(--c-dededb);
+}
+
+.lc-timeline,
+.lc-timeline ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lc-timeline {
+  max-height: 520px;
+  padding-right: 10px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.lc-day {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  column-gap: 12px;
+}
+
+.lc-day-label {
+  padding-top: 9px;
+  color: var(--c-70706d);
+  font-size: 12px;
+  font-weight: 550;
+}
+
+.lc-day ul {
+  position: relative;
+  padding-left: 18px;
+  border-left: 1px solid var(--c-dededb);
+}
+
+.lc-day:last-child ul {
+  padding-bottom: 2px;
+}
+
+.lc-problem {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 3px 12px;
+  padding: 8px 0;
+}
+
+/* The problem's dot on the timeline, in its difficulty colour. */
+.lc-problem::before {
+  content: "";
+  position: absolute;
+  top: 15px;
+  left: -22px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--d, var(--c-70706d));
+  box-shadow: 0 0 0 3px var(--c-ffffff);
+}
+
+.lc-problem-title {
+  display: block;
+  min-height: 0;
+  line-height: 1.4;
+  grid-column: 1 / -1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  color: var(--c-171717);
+  font-size: 14px;
+  font-weight: 550;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lc-problem-title:hover {
+  color: var(--pc);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.lc-problem-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  grid-column: 1;
+  min-width: 0;
+  color: var(--c-70706d);
+  font-size: 12px;
+}
+
+.lc-problem-diff {
+  color: var(--d);
+  font-weight: 600;
+}
+
+.lc-attempts {
+  display: inline-flex;
+  grid-column: 2;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+}
+
+.lc-attempts i {
+  width: 5px;
+  height: 12px;
+  border-radius: 2px;
+}
+
+.lc-attempts i.is-ok {
+  background: var(--lc-easy);
+}
+
+.lc-attempts i.is-miss {
+  background: var(--lc-hard);
+  opacity: 0.8;
+}
+
+.lc-attempts-text {
+  margin-left: 5px;
+  color: var(--c-70706d);
+  font-size: 12px;
+  text-align: right;
+}
+
+.lc-problem.is-unsolved .lc-attempts-text {
+  color: var(--lc-hard);
+  font-weight: 600;
+}
+
+.lc-empty {
+  margin: 0;
+  color: var(--c-70706d);
+  font-size: 13px;
+}
+
+.lc-level {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  padding: 12px 0;
+}
+
+.lc-level + .lc-level {
+  border-top: 1px dashed var(--c-dededb);
+}
+
+.lc-level-name {
+  color: var(--c-70706d);
+  font-size: 12px;
+  font-weight: 550;
+}
+
+/* The three levels climb in tone, so the advanced row reads as the summit. */
+.lc-level-fundamental .lc-level-name { color: var(--c-70706d); }
+.lc-level-intermediate .lc-level-name { color: color-mix(in srgb, var(--pc) 55%, var(--c-70706d)); }
+.lc-level-advanced .lc-level-name { color: var(--pc); }
+
+.lc-level-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 14px;
+  margin: 0;
+  line-height: 1.6;
+}
+
+.lc-tag {
+  color: color-mix(in srgb, var(--c-171717) calc(45% + var(--w) * 55%), transparent);
+  font-size: calc(13px + var(--w) * 4px);
+  font-weight: calc(400 + var(--w) * 300);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.lc-tag sup {
+  margin-left: 2px;
+  color: var(--c-70706d);
+  font-size: 10px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.lc-level-empty {
+  color: var(--c-70706d);
+  font-size: 13px;
+}
+
+.lc-langs {
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--c-dededb);
+  color: var(--c-70706d);
+  font-size: 13px;
+}
+
+.lc-langs strong {
+  color: var(--c-171717);
+  font-weight: 600;
+}
+
+/* ---------------------------------- Narrow ---------------------------------- */
+@media (max-width: 960px) {
+  .lc-readings {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .lc-reading:nth-child(3) {
+    border-left: 0;
+  }
+
+  .lc-reading:nth-child(n + 3) {
+    border-top: 1px solid var(--c-dededb);
+  }
+
+  .lc-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lc-topics {
+    border-top: 1px solid var(--c-dededb);
+    border-left: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .lc-ledger-labels {
+    display: none;
+  }
+
+  .lc-ledger-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px 12px;
+  }
+
+  .lc-ledger-name,
+  .lc-ledger-solved {
+    grid-column: 1 / -1;
+  }
+
+  .lc-ledger-cell::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--c-70706d);
+    font-size: 11px;
+    font-weight: 400;
+  }
+
+  .lc-day {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lc-day-label {
+    padding: 10px 0 2px;
+  }
+
+  .lc-attempts-text {
+    display: none;
+  }
+
+  .lc-level {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+}
+
+/* Languages: logo and problem count. */
+.lc-lang-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  list-style: none;
+  padding-left: 0;
+}
+
+.lc-lang-list li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lc-lang-list img {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+}
+
+:root[data-theme="dark"] .lc-lang-list img.is-mono {
+  filter: invert(1);
+}
+
+.lc-lang-list strong {
+  font-size: 15px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.lc-lang-name {
+  color: var(--c-262626);
+  font-size: 13px;
+  font-weight: 550;
+}
+
+/* -------------------------------- Contests -------------------------------- */
+.lc-contest-standing {
+  margin: 14px 0 0;
+  color: var(--c-70706d);
+  font-size: 13px;
+}
+
+.cf-no-contests .lc-empty a {
+  color: inherit;
+  font-weight: 600;
+  text-underline-offset: 3px;
+}

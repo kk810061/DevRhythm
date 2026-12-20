@@ -1,0 +1,251 @@
+/*
+ * CodeChef stats. Builds on the LeetCode and Codeforces surfaces and adds CodeChef's
+ * star colours, learning paths, badges and the problems solved in each contest.
+ */
+.cc-view {
+  --cc-s1: #666666;
+  --cc-s2: #1e7d22;
+  --cc-s3: #3366cc;
+  --cc-s4: #684273;
+  --cc-s5: #d9a200;
+  --cc-s6: #f07800;
+  --cc-s7: #d0011b;
+  --cf-up: #1f8f2a;
+  --cf-down: #e0294b;
+}
+
+:root[data-theme="dark"] .cc-view {
+  --cc-s1: #a0a0a0;
+  --cc-s2: #4cc35a;
+  --cc-s3: #6f95ff;
+  --cc-s4: #b98ac9;
+  --cc-s5: #ffcb3d;
+  --cc-s6: #ff9a3d;
+  --cc-s7: #ff4d63;
+  --cf-up: #4cc35a;
+  --cf-down: #ff5d78;
+}
+
+/* -------------------------------- Standing -------------------------------- */
+.cc-rating-switch {
+  margin-bottom: 18px;
+}
+
+.cc-division,
+.cc-provisional {
+  margin-left: 10px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: var(--c-262626);
+  font-size: 12px;
+  font-weight: 550;
+  letter-spacing: 0;
+  vertical-align: middle;
+}
+
+.cc-division {
+  background: var(--c-f8f8f6);
+}
+
+.cc-provisional {
+  border: 1px dashed var(--c-dededb);
+  color: var(--c-70706d);
+  cursor: help;
+}
+
+/* Three or four readings, depending on what the profile shares. */
+.cc-view .cc-readings {
+  grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr));
+}
+
+/* --------------------------- Learning and badges --------------------------- */
+.cc-learning {
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+}
+
+.cc-learning.is-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.cc-paths,
+.cc-badges {
+  min-width: 0;
+  padding: 22px clamp(20px, 3vw, 36px) 24px;
+}
+
+.cc-learning:not(.is-single) .cc-badges {
+  border-left: 1px solid var(--c-dededb);
+}
+
+.cc-paths ul,
+.cc-badges ul,
+.cc-contest-problems ol {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cc-paths li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(80px, 160px) 44px;
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 16px;
+  padding: 10px 0;
+}
+
+.cc-paths li + li {
+  border-top: 1px dashed var(--c-dededb);
+}
+
+.cc-paths a {
+  display: block;
+  min-height: 0;
+  overflow: hidden;
+  color: var(--c-171717);
+  font-size: 14px;
+  font-weight: 550;
+  text-align: left;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cc-paths a:hover {
+  color: var(--pc);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.cc-path-kind {
+  grid-row: 2;
+  color: var(--c-70706d);
+  font-size: 12px;
+}
+
+.cc-path-track {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--c-f8f8f6);
+  overflow: hidden;
+}
+
+.cc-path-track i {
+  display: block;
+  width: var(--p);
+  height: 100%;
+  border-radius: 3px;
+  background: var(--pc);
+}
+
+.cc-paths strong {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  font-size: 13px;
+  font-weight: 650;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.cc-badges ul {
+  gap: 12px;
+}
+
+.cc-badges li {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+
+.cc-badges img {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+}
+
+.cc-badges strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.cc-badges small {
+  display: block;
+  color: var(--c-70706d);
+  font-size: 12px;
+}
+
+/* --------------------------- Problems by contest --------------------------- */
+.cc-contest-problems ol {
+  max-height: 520px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.cc-contest-problems li {
+  display: grid;
+  gap: 3px;
+  padding: 10px 0;
+}
+
+.cc-contest-problems li + li {
+  border-top: 1px dashed var(--c-dededb);
+}
+
+.cc-contest-name {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--c-171717);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.cc-contest-name b {
+  color: var(--pc);
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.cc-contest-list {
+  color: var(--c-70706d);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+@media (max-width: 960px) {
+  .cc-view .cc-readings {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cc-learning {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cc-learning:not(.is-single) .cc-badges {
+    border-top: 1px solid var(--c-dededb);
+    border-left: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .cc-paths li {
+    grid-template-columns: minmax(0, 1fr) 44px;
+  }
+
+  .cc-path-track {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    margin-top: 6px;
+  }
+
+  .cc-paths strong {
+    grid-column: 2;
+  }
+}

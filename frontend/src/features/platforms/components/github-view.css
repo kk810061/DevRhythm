@@ -1,0 +1,288 @@
+/*
+ * GitHub stats. The same hairline surface as the other platforms; the year bars and weekday
+ * columns use the page's GitHub accent, so they match the contribution heatmap.
+ */
+.gh-view {
+  --gh-accent: var(--pc);
+}
+
+/* -------------------------------- Standing -------------------------------- */
+.gh-standing-side {
+  display: grid;
+  gap: 4px;
+}
+
+.gh-since {
+  margin: 0 0 4px;
+  color: var(--c-70706d);
+  font-size: 13px;
+}
+
+.gh-years {
+  display: grid;
+  gap: 8px;
+  margin: 26px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gh-years li {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) 56px;
+  align-items: center;
+  gap: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.gh-year-label {
+  color: var(--c-70706d);
+  font-size: 13px;
+}
+
+.gh-year-track {
+  height: 14px;
+}
+
+.gh-year-track i {
+  display: block;
+  width: calc(var(--w) * 100%);
+  min-width: 3px;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--gh-accent);
+  transform-origin: left center;
+  animation: gh-grow 0.6s ease-out both;
+}
+
+.gh-years li.is-empty .gh-year-track i {
+  background: var(--c-dededb);
+}
+
+.gh-years strong {
+  font-size: 15px;
+  font-weight: 650;
+  text-align: right;
+}
+
+@keyframes gh-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gh-year-track i {
+    animation: none;
+  }
+}
+
+/* -------------------------------- Readings -------------------------------- */
+.gh-reading-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ------------------------------ Collaboration ------------------------------ */
+.gh-collab-record,
+.gh-outside {
+  min-width: 0;
+  padding: 22px clamp(20px, 3vw, 36px) 24px;
+}
+
+.gh-collab {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.gh-collab.is-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.gh-collab:not(.is-single) .gh-outside {
+  border-left: 1px solid var(--c-dededb);
+}
+
+.gh-collab.is-single .cf-record-list {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+
+.gh-outside ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gh-outside li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 14px;
+  padding: 10px 0;
+  border-bottom: 1px dashed var(--c-dededb);
+}
+
+.gh-outside a {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--c-171717);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gh-outside a:hover {
+  color: var(--pc);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.gh-owner {
+  color: var(--c-70706d);
+  font-weight: 450;
+}
+
+.gh-outside-count {
+  color: var(--c-70706d);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------- Repositories ------------------------------- */
+.gh-repos ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gh-repos li {
+  padding: 12px 0;
+  border-bottom: 1px dashed var(--c-dededb);
+}
+
+.gh-repos li:last-child {
+  border-bottom: 0;
+}
+
+.gh-repo-name {
+  color: var(--c-171717);
+  font-size: 15px;
+  font-weight: 650;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.gh-repo-name:hover {
+  color: var(--pc);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.gh-fork-tag {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border: 1px solid var(--c-dededb);
+  border-radius: 999px;
+  color: var(--c-70706d);
+  font-size: 11px;
+  vertical-align: 2px;
+}
+
+.gh-repos p {
+  display: -webkit-box;
+  margin: 4px 0 0;
+  overflow: hidden;
+  color: var(--c-70706d);
+  font-size: 13px;
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.gh-repo-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 6px;
+  color: var(--c-70706d);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.gh-repo-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.gh-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--c);
+}
+
+/* ---------------------------------- Habits ---------------------------------- */
+.gh-habits .pf-columns {
+  --pc: var(--gh-accent);
+  height: 150px;
+  overflow: visible;
+}
+
+.gh-note {
+  margin-bottom: 0;
+}
+
+.gh-habits .lc-lang-list {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.gh-achievements {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gh-achievements li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.gh-achievements img {
+  width: 40px;
+  height: 40px;
+}
+
+.gh-achievements b {
+  margin-left: 5px;
+  color: var(--c-70706d);
+  font-weight: 600;
+}
+
+@media (max-width: 960px) {
+  .gh-collab {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .gh-collab:not(.is-single) .gh-outside {
+    border-top: 1px solid var(--c-dededb);
+    border-left: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .gh-years li {
+    grid-template-columns: 70px minmax(0, 1fr) 44px;
+    gap: 10px;
+  }
+}

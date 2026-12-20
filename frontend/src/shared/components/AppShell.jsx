@@ -1,8 +1,10 @@
-import { Activity, LogOut, Moon, Sun, UserRound } from "lucide-react";
+import { Moon, Sun, UserRound } from "lucide-react";
 import { FlowButton } from "../../components/ui/FlowButton.jsx";
+import PillNav from "../../components/ui/PillNav.jsx";
 import { useAppContext } from "../context/AppContext.jsx";
 import { useTheme } from "../theme/theme.js";
 import { ConnectionBanner } from "./ConnectionBanner.jsx";
+import { avatarSrc } from "../avatars.js";
 
 const brandLogo = `${import.meta.env.BASE_URL}devrhythm-growth-logo.png`;
 
@@ -14,15 +16,23 @@ export function AppShell({ navigation, activePage, onNavigate, children }) {
   } = useAppContext();
   const { isDark, toggleTheme } = useTheme();
 
-  const initials = profile.name
-    ? profile.name
-        .split(" ")
-        .map((name) => name[0])
-        .join("")
-        .slice(0, 2)
-        .toUpperCase()
-    : "OP";
-  const profileImage = profile.profileImage || user?.profileImage;
+  const profileImage = avatarSrc(profile.profileImage || user?.profileImage, user?._id);
+
+  const pageHref = (id) => (id === "overview" ? "/" : `/${id}`);
+  const pillItems = navigation.map(({ id, label, icon: Icon, badge }) => ({
+    id,
+    label,
+    href: pageHref(id),
+    icon: <Icon aria-hidden="true" />,
+    ariaLabel: badge !== undefined ? `${label}, ${badge} notifications` : undefined,
+  }));
+
+  // Real links so middle-click and Ctrl/Cmd-click still open a new tab; plain clicks stay in the app.
+  const handlePillClick = (item, _index, event) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    onNavigate(item.id);
+  };
 
   return (
     <div className="app-shell">
@@ -41,24 +51,19 @@ export function AppShell({ navigation, activePage, onNavigate, children }) {
           <span>DevRhythm</span>
         </button>
 
-        <nav className="site-nav-main" aria-label="Main navigation">
-          {navigation.map(({ id, label, icon: Icon, badge }) => {
-            const isCurrent = (activePage === "opportunities" || activePage === "applications" ? "career" : activePage) === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                className={`site-nav-link ${isCurrent ? "is-current" : ""}`}
-                aria-current={isCurrent ? "page" : undefined}
-                onClick={() => onNavigate(id)}
-              >
-                <Icon size={14} aria-hidden="true" />
-                <span>{label}</span>
-                {badge !== undefined && <small aria-label={`${badge} notifications`}>{badge}</small>}
-              </button>
-            );
-          })}
-        </nav>
+        <div className="site-pill-nav">
+          <PillNav
+            items={pillItems}
+            activeHref={pageHref(activePage)}
+            onItemClick={handlePillClick}
+            theme={isDark ? "dark" : "light"}
+            itemStyle="plain"
+            surface="none"
+            hoverEffect="dot"
+            indicator="pill"
+            ariaLabel="Main navigation"
+          />
+        </div>
 
         <div className="site-nav-auth">
           <button
@@ -73,16 +78,16 @@ export function AppShell({ navigation, activePage, onNavigate, children }) {
           </button>
           {user ? (
             <button
-              className="button button-secondary nav-profile-button"
+              className="nav-profile-button"
               onClick={() => onNavigate("profile")}
               aria-label={`View user profile for ${profile.name || "User"}`}
+              title="Profile"
               type="button"
               aria-current={activePage === "profile" ? "page" : undefined}
             >
               <span className="avatar" aria-hidden="true">
-                {profileImage ? <img src={profileImage} alt="" /> : initials}
+                <img src={profileImage} alt="" />
               </span>
-              <span>Profile</span>
             </button>
           ) : (
             <FlowButton text="Sign In / Register" icon={UserRound} onClick={openAuthPage} className="nav-auth-flow" />

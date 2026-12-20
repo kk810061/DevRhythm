@@ -115,7 +115,7 @@ export function AuthPage({ onClose }) {
     try {
       if (mode === "login") await login(email.trim(), password);
       else await register({ name: name.trim(), email: email.trim(), password });
-      setSuccessMessage(mode === "login" ? "Signed in. Taking you to your dashboard…" : "Account created. Taking you to your dashboard…");
+      setSuccessMessage(mode === "login" ? "Signed in. Taking you to your dashboard…" : "Account created. Next, connect your platforms…");
       setSuccess(true);
       window.setTimeout(onClose, 650);
     } catch (authError) {

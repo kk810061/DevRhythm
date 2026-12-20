@@ -1,13 +1,13 @@
 import {
-  BriefcaseBusiness,
+  BarChart3,
   CalendarDays,
   LayoutDashboard,
 } from "lucide-react";
-import { CareerPage } from "../features/career";
 import { CalendarPage } from "../features/calendar";
 import { DashboardPage } from "../features/dashboard";
+import { PlatformsPage } from "../features/platforms";
 import { AuthPage } from "../features/auth";
-import { ProfilePage } from "../features/profile";
+import { ConnectPlatforms, ProfilePage } from "../features/profile";
 import { NotFoundPage } from "../features/notfound";
 import { AppShell } from "../shared/components/AppShell.jsx";
 import { AppProvider, useAppContext } from "../shared/context/AppContext.jsx";
@@ -18,6 +18,7 @@ function AppContent() {
     activePage,
     setActivePage,
     closeAuthPage,
+    isConnectingPlatforms,
   } = useAppContext();
 
   const handleNavigate = (page) => {
@@ -27,25 +28,28 @@ function AppContent() {
 
   const navigation = [
     { id: "overview", label: "Overview", icon: LayoutDashboard },
+    { id: "platforms", label: "Platform Stats", icon: BarChart3 },
     { id: "calendar", label: "Contests & Events", icon: CalendarDays },
-    { id: "career", label: "Career & Pipeline", icon: BriefcaseBusiness },
   ];
 
   if (activePage === "auth") {
     return <AuthPage onClose={closeAuthPage} />;
   }
 
-  const knownPages = ["overview", "career", "applications", "calendar", "profile"];
+  // Right after sign-up, before anything else.
+  if (isConnectingPlatforms) {
+    return <ConnectPlatforms />;
+  }
+
+  const knownPages = ["overview", "platforms", "calendar", "profile"];
   if (!knownPages.includes(activePage)) {
     return <NotFoundPage />;
   }
 
   const renderActivePage = () => {
     switch (activePage) {
-      case "career":
-        return <CareerPage />;
-      case "applications":
-        return <CareerPage />;
+      case "platforms":
+        return <PlatformsPage />;
       case "calendar":
         return <CalendarPage />;
       case "profile":

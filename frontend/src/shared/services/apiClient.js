@@ -1,6 +1,6 @@
 const API_BASE = import.meta.env.VITE_API_URL || "";
 
-export const TOKEN_STORAGE_KEY = "opportunity_os_auth_token";
+export const TOKEN_STORAGE_KEY = "devrhythm_auth_token";
 export const OFFLINE_MESSAGE = "Can't reach the server. Check that the backend is running and try again.";
 
 // The sign-in token is the only thing this app keeps in the browser.
@@ -28,11 +28,11 @@ export function clearToken() {
   }
 }
 
-// Removes data earlier versions of the app cached in the browser.
+// Removes data (including the old sign-in token) that earlier versions cached under a legacy prefix.
 export function clearLegacyBrowserData() {
   try {
     for (const key of Object.keys(localStorage)) {
-      if (key.startsWith("opportunity_os_") && key !== TOKEN_STORAGE_KEY) {
+      if (key.startsWith("opportunity_os_")) {
         localStorage.removeItem(key);
       }
     }

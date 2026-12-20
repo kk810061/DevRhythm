@@ -1,0 +1,384 @@
+/*
+ * Codeforces stats. Builds on the LeetCode surface (leetcode-view.css) and adds the
+ * rank ladder: Codeforces' own rank colours carry the page.
+ */
+.cf-view {
+  --cf-newbie: #8a8a8a;
+  --cf-pupil: #1f8f2a;
+  --cf-specialist: #03a89e;
+  --cf-expert: #2a4bff;
+  --cf-cm: #aa00aa;
+  --cf-master: #f08300;
+  --cf-im: #f08300;
+  --cf-gm: #e8202a;
+  --cf-igm: #e8202a;
+  --cf-lgm: #e8202a;
+  --cf-up: #1f8f2a;
+  --cf-down: #e0294b;
+}
+
+:root[data-theme="dark"] .cf-view {
+  --cf-newbie: #a3a3a3;
+  --cf-pupil: #4cc35a;
+  --cf-specialist: #2cc8b5;
+  --cf-expert: #7b95ff;
+  --cf-cm: #d773d7;
+  --cf-master: #ffa64a;
+  --cf-im: #ffa64a;
+  --cf-gm: #ff5f5f;
+  --cf-igm: #ff5f5f;
+  --cf-lgm: #ff5f5f;
+  --cf-up: #4cc35a;
+  --cf-down: #ff5d78;
+}
+
+/* -------------------------------- Standing -------------------------------- */
+.cf-rating {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  margin: 0;
+}
+
+.cf-rating .lc-solved-num {
+  color: var(--r);
+}
+
+.cf-rating-rank {
+  color: var(--r);
+  font-size: clamp(17px, 1.6vw, 22px);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.cf-standing-side {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+  text-align: right;
+}
+
+.cf-peak {
+  margin: 0;
+  color: var(--c-70706d);
+  font-size: 13px;
+}
+
+.cf-peak strong {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ----------------------------- Contest record ----------------------------- */
+.cf-no-contests,
+.cf-history,
+.cf-record,
+.cf-split-main,
+.cf-upsolve,
+.cf-difficulty > div {
+  min-width: 0;
+  padding: 22px clamp(20px, 3vw, 36px) 24px;
+}
+
+.cf-record,
+.cf-upsolve,
+.cf-letters {
+  border-left: 1px solid var(--c-dededb);
+}
+
+.cf-history .pf-rating-chart {
+  margin: 0;
+}
+
+.cf-record-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 24px;
+  margin: 0;
+}
+
+.cf-record-list > div {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+  padding: 10px 0;
+  border-bottom: 1px dashed var(--c-dededb);
+}
+
+.cf-record-list dt {
+  color: var(--c-70706d);
+  font-size: 12px;
+}
+
+.cf-record-list dd {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.cf-record-list dd.is-up {
+  color: var(--cf-up);
+}
+
+.cf-record-list dd.is-down {
+  color: var(--cf-down);
+}
+
+.cf-subhead {
+  display: block;
+  margin: 18px 0 8px;
+  color: var(--c-70706d);
+  font-size: 12px;
+  font-weight: 550;
+}
+
+.cf-divisions ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cf-divisions li {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) 32px;
+  align-items: center;
+  gap: 10px;
+  color: var(--c-262626);
+  font-size: 13px;
+}
+
+.cf-divisions li i {
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(var(--pc), var(--pc)) no-repeat left / calc(var(--w) * 100%) 100%,
+    var(--c-f8f8f6);
+}
+
+.cf-divisions li strong {
+  font-weight: 650;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* -------------------------------- Readings -------------------------------- */
+.cf-reading-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cf-reading-sub a {
+  display: inline;
+  min-height: 0;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--c-dededb);
+  text-underline-offset: 3px;
+}
+
+.cf-reading-sub a:hover {
+  color: var(--pc);
+}
+
+/* ----------------------------- How you solved ----------------------------- */
+.cf-k-contest { --k: var(--pc); }
+.cf-k-practice { --k: color-mix(in srgb, var(--pc) 45%, var(--c-dededb)); }
+.cf-k-virtual { --k: var(--cf-cm); }
+.cf-k-unofficial { --k: var(--c-70706d); }
+
+.cf-split-bar {
+  display: flex;
+  gap: 3px;
+  height: 22px;
+}
+
+.cf-split-bar i {
+  min-width: 4px;
+  border-radius: 4px;
+  background: var(--k);
+}
+
+.cf-split-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cf-split-legend li {
+  display: grid;
+  min-width: 120px;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  gap: 2px 6px;
+}
+
+.cf-split-legend span {
+  grid-column: 1 / -1;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--c-70706d);
+  font-size: 12px;
+}
+
+.cf-split-legend span::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--k);
+}
+
+.cf-split-legend strong {
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.cf-split-legend small {
+  color: var(--c-70706d);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cf-upsolve-figure {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+}
+
+.cf-upsolve-figure strong {
+  font-size: 40px;
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: -0.05em;
+  font-variant-numeric: tabular-nums;
+}
+
+.cf-upsolve-figure span {
+  color: var(--c-70706d);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cf-upsolve-text {
+  max-width: 26em;
+  margin: 6px 0 14px;
+  color: var(--c-262626);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.cf-upsolve-track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--c-f8f8f6);
+  overflow: hidden;
+}
+
+.cf-upsolve-track i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--pc);
+}
+
+/* ------------------------------- Difficulty ------------------------------- */
+.cf-cols {
+  display: grid;
+  /* Columns stay slim on small accounts instead of stretching across the panel. */
+  grid-template-columns: repeat(var(--n), minmax(0, 44px));
+  justify-content: start;
+  gap: clamp(2px, 0.3vw, 5px);
+  align-items: end;
+}
+
+.cf-col {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cf-col-bar {
+  display: flex;
+  align-items: flex-end;
+  height: 150px;
+}
+
+.cf-col-bar i {
+  width: 100%;
+  border-radius: 3px 3px 1px 1px;
+  transition: filter 0.15s;
+}
+
+.cf-col:hover .cf-col-bar i {
+  filter: brightness(1.15);
+}
+
+.cf-col-label {
+  height: 14px;
+  overflow: visible;
+  color: var(--c-70706d);
+  font-size: 11px;
+  text-align: center;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --------------------------------- Recent --------------------------------- */
+.cf-code {
+  color: var(--c-262626);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------- Narrow ---------------------------------- */
+.cf-contests,
+.cf-split,
+.cf-difficulty {
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+}
+
+.cf-split.is-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (max-width: 960px) {
+  .cf-contests,
+  .cf-split,
+  .cf-difficulty {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cf-record,
+  .cf-upsolve,
+  .cf-letters {
+    border-top: 1px solid var(--c-dededb);
+    border-left: 0;
+  }
+
+  .cf-standing-side {
+    justify-items: start;
+    text-align: left;
+  }
+}
+
+@media (max-width: 640px) {
+  .cf-split-legend {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cf-col-bar {
+    height: 110px;
+  }
+}

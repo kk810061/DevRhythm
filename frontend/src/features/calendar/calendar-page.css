@@ -237,9 +237,11 @@
 }
 
 .chip-time {
+  flex-shrink: 0;
   font-size: 8px;
   opacity: 0.75;
   margin-left: 3px;
+  white-space: nowrap;
 }
 
 .calendar-legend-bar {
@@ -427,6 +429,12 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* Long titles are cut short in the list; an open card shows the whole title. */
+.event-accordion-card.expanded .event-row-title {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .event-row-subtitle {

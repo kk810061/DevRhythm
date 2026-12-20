@@ -32,11 +32,10 @@ describe("API without a database", () => {
     expect(data.db).toBe("disconnected");
   });
 
-  it("returns 503 DB_UNAVAILABLE for sign-up, sign-in and opportunities instead of using local data", async () => {
+  it("returns 503 DB_UNAVAILABLE for sign-up and sign-in instead of using local data", async () => {
     const attempts = [
       call("/api/auth/register", { method: "POST", body: { name: "Test", email: "a@test.dev", password: "longpassword1" } }),
       call("/api/auth/login", { method: "POST", body: { email: "a@test.dev", password: "longpassword1" } }),
-      call("/api/opportunities"),
     ];
     for (const { status, data } of await Promise.all(attempts)) {
       expect(status).toBe(503);
@@ -45,6 +44,6 @@ describe("API without a database", () => {
   });
 
   it("still asks for a login before reporting the database on protected routes", async () => {
-    expect((await call("/api/applications")).status).toBe(401);
+    expect((await call("/api/user/profile", { method: "PUT", body: {} })).status).toBe(401);
   });
 });

@@ -1,52 +1,24 @@
 import {
   Camera,
   Check,
-  Code2,
   ExternalLink,
-  GitBranch,
   LoaderCircle,
   LogOut,
-  Save,
+  Pencil,
+  Plus,
+  Upload,
   UserRound,
+  X,
 } from "lucide-react";
 import { useRef, useState } from "react";
 import { useAppContext } from "../../shared/context/AppContext.jsx";
 import { EmptyState } from "../../shared/components/EmptyState.jsx";
 import { PageSkeleton } from "../../shared/components/PageSkeleton.jsx";
+import { useTheme } from "../../shared/theme/theme.js";
+import { HANDLE_PATTERN, PLATFORMS, platformLogo, readHandles } from "../platforms/platformMeta.js";
+import { AVATARS, avatarSrc, fallbackAvatarKey, isPresetAvatar } from "../../shared/avatars.js";
+import Matrix from "../../components/ui/Matrix.jsx";
 import "./profile-page.css";
-
-const platforms = [
-  {
-    key: "leetcode",
-    label: "LeetCode",
-    monogram: "LC",
-    url: (handle) => `https://leetcode.com/u/${encodeURIComponent(handle)}/`,
-  },
-  {
-    key: "codeforces",
-    label: "Codeforces",
-    monogram: "CF",
-    url: (handle) => `https://codeforces.com/profile/${encodeURIComponent(handle)}`,
-  },
-  {
-    key: "codechef",
-    label: "CodeChef",
-    monogram: "CC",
-    url: (handle) => `https://www.codechef.com/users/${encodeURIComponent(handle)}`,
-  },
-  {
-    key: "geeksforgeeks",
-    label: "GeeksforGeeks",
-    monogram: "GFG",
-    url: (handle) => `https://www.geeksforgeeks.org/user/${encodeURIComponent(handle)}/`,
-  },
-  {
-    key: "github",
-    label: "GitHub",
-    monogram: "GH",
-    url: (handle) => `https://github.com/${encodeURIComponent(handle)}`,
-  },
-];
 
 const MAX_AVATAR_FILE_SIZE = 8 * 1024 * 1024;
 const MAX_AVATAR_SIZE = 170 * 1024;
@@ -106,12 +78,30 @@ function createAvatarImage(file) {
   });
 }
 
+// Bits, hex and code punctuation. 0 and 1 are repeated so binary shows up most.
+const CODE_GLYPHS = "0101010101010101ABCDEF{}[]()<>/\\=;+-*&|!?#$_:.%~^";
+
+/** Code-rain backdrop that fills the page area behind the profile panel. */
+export function ProfileBackdrop({ className = "profile-backdrop" }) {
+  const { isDark } = useTheme();
+  return (
+    <Matrix
+      className={className}
+      glyphs={CODE_GLYPHS}
+      color={isDark ? "#2fe38a" : "#0f8a55"}
+      headColor={isDark ? "#e6fff0" : "#06301d"}
+      opacity={isDark ? 0.75 : 0.85}
+    />
+  );
+}
+
 export function ProfilePage() {
   const { user, isSessionLoading, openAuthPage } = useAppContext();
 
   if (isSessionLoading) {
     return (
       <main className="page-content profile-page">
+        <ProfileBackdrop />
         <PageSkeleton />
       </main>
     );
@@ -120,6 +110,7 @@ export function ProfilePage() {
   if (!user) {
     return (
       <main className="page-content profile-page">
+        <ProfileBackdrop />
         <EmptyState
           icon={UserRound}
           title="Sign in to see your profile"
@@ -131,39 +122,36 @@ export function ProfilePage() {
     );
   }
 
-  return <ProfileForm key={user._id} />;
+  return <ProfileView key={user._id} />;
 }
 
-function ProfileForm() {
-  const { profile, updateProfile, user, logout } = useAppContext();
+const DETAIL_FIELDS = ["name"];
+
+function ProfileView() {
+  const { user, profile, updateProfile, logout } = useAppContext();
+  const handles = readHandles(profile);
+  const connected = PLATFORMS.filter((p) => handles[p.id]).length;
+
   const fileInputRef = useRef(null);
-  const [name, setName] = useState(profile.name || "");
+  const savedDetails = () => Object.fromEntries(DETAIL_FIELDS.map((key) => [key, profile[key] || ""]));
+  const [details, setDetails] = useState(savedDetails);
   const [profileImage, setProfileImage] = useState(profile.profileImage || "");
-  const [handles, setHandles] = useState(() => ({
-    leetcode: profile.platformHandles?.leetcode || "",
-    codeforces: profile.platformHandles?.codeforces || "",
-    codechef: profile.platformHandles?.codechef || "",
-    geeksforgeeks: profile.platformHandles?.geeksforgeeks || profile.platformHandles?.gfg || "",
-    github: profile.platformHandles?.github || "",
-  }));
   const [isSaving, setIsSaving] = useState(false);
   const [feedback, setFeedback] = useState(null);
 
-  const savedHandles = profile.platformHandles || {};
-  const isDirty = name.trim() !== (profile.name || "")
-    || profileImage !== (profile.profileImage || "")
-    || platforms.some(({ key }) => {
-      const savedHandle = key === "geeksforgeeks"
-        ? savedHandles.geeksforgeeks || savedHandles.gfg || ""
-        : savedHandles[key] || "";
-      return handles[key].trim() !== savedHandle;
-    });
+  const isDirty =
+    DETAIL_FIELDS.some((key) => details[key].trim() !== (profile[key] || "")) ||
+    profileImage !== (profile.profileImage || "");
+
+  const setField = (key) => (event) => {
+    setDetails((current) => ({ ...current, [key]: event.target.value }));
+    setFeedback(null);
+  };
 
   const handleImageChange = async (event) => {
     const [file] = event.target.files || [];
     event.target.value = "";
     if (!file) return;
-
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
       setFeedback({ type: "error", text: "Choose a JPG, PNG, or WebP image." });
       return;
@@ -172,57 +160,112 @@ function ProfileForm() {
       setFeedback({ type: "error", text: "Choose an image smaller than 8 MB." });
       return;
     }
-
     try {
-      const avatar = await createAvatarImage(file);
-      setProfileImage(avatar);
+      setProfileImage(await createAvatarImage(file));
       setFeedback(null);
     } catch (error) {
       setFeedback({ type: "error", text: error.message });
     }
   };
 
-  const handleSubmit = async (event) => {
+  const saveDetails = async (event) => {
     event.preventDefault();
+    if (!details.name.trim()) {
+      setFeedback({ type: "error", text: "Your name can't be empty." });
+      return;
+    }
     setIsSaving(true);
     setFeedback(null);
     try {
-      await updateProfile({
-        name: name.trim(),
-        profileImage,
-        platformHandles: {
-          ...handles,
-          gfg: handles.geeksforgeeks,
-        },
-      });
-      setFeedback({ type: "success", text: "Your profile has been saved." });
+      const trimmed = Object.fromEntries(DETAIL_FIELDS.map((key) => [key, details[key].trim()]));
+      await updateProfile({ ...trimmed, profileImage });
+      setDetails(trimmed);
+      setFeedback({ type: "success", text: "Changes saved." });
     } catch (error) {
-      setFeedback({
-        type: "error",
-        text: error.message || "We couldn't save your profile. Please try again.",
-      });
+      setFeedback({ type: "error", text: error.message || "We couldn't save your profile. Please try again." });
     } finally {
       setIsSaving(false);
     }
   };
 
+  const resetDetails = () => {
+    setDetails(savedDetails());
+    setProfileImage(profile.profileImage || "");
+    setFeedback(null);
+  };
+
+  /** Saves one platform handle on its own; the other saved handles are kept as they are. */
+  const saveHandle = async (id, value) => {
+    const next = { ...handles, [id]: value };
+    await updateProfile({ platformHandles: { ...next, gfg: next.geeksforgeeks } });
+  };
+
+  const displayName = details.name.trim() || "Your name";
+  // What is showing now: a picked built-in avatar, an uploaded photo, or this account's default avatar.
+  const shownAvatar = profileImage || fallbackAvatarKey(user?._id);
+  const hasUpload = !isPresetAvatar(shownAvatar);
+  const pickAvatar = (key) => {
+    setProfileImage(key);
+    setFeedback(null);
+  };
+
   return (
     <main className="page-content profile-page">
-      <form className="profile-edit-form" onSubmit={handleSubmit}>
-        <section className="profile-identity-card" aria-label="Profile photo and account">
-          <div className="profile-identity-avatar">
-            {profileImage ? (
-              <img src={profileImage} alt="Your profile" />
-            ) : (
-              <UserRound size={36} strokeWidth={1.5} aria-hidden="true" />
-            )}
+      <ProfileBackdrop />
+      <section className="profile-panel" aria-labelledby="profile-title">
+        <header className="profile-panel-head">
+          <h1 id="profile-title">Edit your profile</h1>
+          <button className="profile-logout" type="button" onClick={logout}>
+            <LogOut size={14} aria-hidden="true" />
+            Log out
+          </button>
+        </header>
+
+        <div className="profile-panel-body">
+          <div className="profile-main">
+            <form id="profile-details" className="profile-fields" onSubmit={saveDetails}>
+              <label className="profile-field" htmlFor="profile-name">
+                <span>Full Name</span>
+                <input id="profile-name" autoComplete="name" maxLength={80} value={details.name} onChange={setField("name")} placeholder="Your name" />
+              </label>
+
+              <label className="profile-field" htmlFor="profile-email">
+                <span>Email</span>
+                <input id="profile-email" value={profile.email} readOnly aria-describedby="profile-email-note" />
+                <small id="profile-email-note">Tied to your sign-in, so it can't be changed here.</small>
+              </label>
+
+            </form>
+
+            <div className="profile-group">
+              <div className="profile-group-copy">
+                <strong>Platform handles</strong>
+                <p>DevRhythm reads your public stats from these usernames.</p>
+              </div>
+              <ul className="profile-handles">
+                {PLATFORMS.map((p) => (
+                  <AccountRow key={p.id} platform={p} handle={handles[p.id]} onSave={(value) => saveHandle(p.id, value)} />
+                ))}
+              </ul>
+            </div>
+          </div>
+
+          <aside className="profile-side" aria-label="Avatar">
+            <div className="profile-group-copy">
+              <strong>Avatar</strong>
+              <p>Pick a character, or upload your own photo (JPG, PNG or WebP, up to 8 MB).</p>
+            </div>
+
             <button
-              className="profile-photo-button"
+              className="profile-avatar"
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              aria-label={profileImage ? "Change profile photo" : "Add profile photo"}
+              aria-label="Upload a profile photo"
             >
-              <Camera size={16} aria-hidden="true" />
+              <img src={avatarSrc(shownAvatar)} alt="" />
+              <span className="profile-avatar-overlay" aria-hidden="true">
+                <Camera size={20} />
+              </span>
             </button>
             <input
               ref={fileInputRef}
@@ -230,143 +273,160 @@ function ProfileForm() {
               type="file"
               accept="image/jpeg,image/png,image/webp"
               onChange={handleImageChange}
-              aria-label="Upload a profile photo"
+              tabIndex={-1}
+              aria-hidden="true"
             />
-          </div>
-          <div className="profile-identity-copy">
-            <p className="profile-identity-label">DEVELOPER PROFILE</p>
-            <h2>{name.trim() || "Your name"}</h2>
-            <p>{profile.email || "Add your name and connect your accounts below."}</p>
-          </div>
-          <div className="profile-photo-actions">
-            <button
-              className="profile-photo-action"
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-            >
-              Change photo
-            </button>
-            {profileImage && (
-              <button
-                className="profile-photo-action profile-photo-remove"
-                type="button"
-                onClick={() => {
-                  setProfileImage("");
-                  setFeedback(null);
-                }}
-              >
-                Remove
-              </button>
-            )}
-            <span>JPG, PNG or WebP · up to 8 MB</span>
-          </div>
-        </section>
 
-        <div className="profile-edit-grid">
-          <section className="profile-panel profile-name-panel">
-            <div className="profile-panel-heading">
-              <div className="profile-panel-icon"><UserRound size={18} /></div>
-              <div>
-                <p className="eyebrow">THE PERSON BEHIND THE PRACTICE</p>
-                <h2>Personal details</h2>
-              </div>
-            </div>
-            <label className="profile-field" htmlFor="profile-name">
-              <span>Full name</span>
-              <input
-                id="profile-name"
-                className="form-input"
-                autoComplete="name"
-                maxLength={80}
-                required
-                value={name}
-                onChange={(event) => {
-                  setName(event.target.value);
-                  setFeedback(null);
-                }}
-                placeholder="Your name"
-              />
-            </label>
-            <div className="profile-email-field">
-              <span>Email address</span>
-              <strong>{profile.email || "Not signed in"}</strong>
-              <small>Your email is tied to your account and can’t be changed here.</small>
-            </div>
-          </section>
-
-          <section className="profile-panel profile-platforms-panel">
-            <div className="profile-panel-heading profile-platform-heading">
-              <div className="profile-panel-icon"><Code2 size={18} /></div>
-              <div>
-                <p className="eyebrow">ONE PRACTICE, FIVE PLATFORMS</p>
-                <h2>Coding accounts</h2>
-                <p className="profile-panel-description">
-                  Add the usernames you use to practice. Leave a field blank to unlink it.
-                </p>
-              </div>
+            <div className="profile-identity">
+              <strong>{displayName}</strong>
+              <span>{connected} of {PLATFORMS.length} platforms connected</span>
             </div>
 
-            <div className="profile-platform-grid">
-              {platforms.map(({ key, label, monogram, url }) => (
-                <label className="profile-platform-field" htmlFor={`handle-${key}`} key={key}>
-                  <span className={`profile-platform-mark profile-platform-mark-${key}`}>
-                    {key === "github" ? <GitBranch size={17} aria-hidden="true" /> : monogram}
-                  </span>
-                  <span className="profile-platform-input-wrap">
-                    <span className="profile-platform-label">{label}</span>
-                    <input
-                      id={`handle-${key}`}
-                      className="form-input"
-                      autoComplete="off"
-                      maxLength={40}
-                      pattern="[A-Za-z0-9_.\-]*"
-                      title="Letters, numbers, dot, dash and underscore only"
-                      value={handles[key]}
-                      onChange={(event) => {
-                        setHandles((previous) => ({ ...previous, [key]: event.target.value }));
-                        setFeedback(null);
-                      }}
-                      placeholder={`${label} username`}
-                    />
-                  </span>
-                  {handles[key].trim() && (
-                    <a
-                      className="profile-platform-link"
-                      href={url(handles[key].trim())}
-                      target="_blank"
-                      rel="noreferrer"
-                      aria-label={`Open ${label} profile in a new tab`}
-                    >
-                      <ExternalLink size={15} aria-hidden="true" />
-                    </a>
-                  )}
-                </label>
+            <div className="profile-avatar-picker" role="radiogroup" aria-label="Choose an avatar">
+              {AVATARS.map((avatar) => (
+                <button
+                  key={avatar.key}
+                  type="button"
+                  role="radio"
+                  aria-checked={shownAvatar === avatar.key}
+                  aria-label={avatar.name}
+                  title={avatar.name}
+                  className="profile-avatar-option"
+                  onClick={() => pickAvatar(avatar.key)}
+                >
+                  <img src={avatar.src} alt="" />
+                </button>
               ))}
+              <button
+                type="button"
+                role="radio"
+                aria-checked={hasUpload}
+                aria-label={hasUpload ? "Your uploaded photo. Choose another" : "Upload your own photo"}
+                title="Upload your own"
+                className="profile-avatar-option is-upload"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                {hasUpload ? <img src={shownAvatar} alt="" /> : <Upload size={16} aria-hidden="true" />}
+              </button>
             </div>
-          </section>
+          </aside>
         </div>
 
-        <footer className="profile-save-row">
-          <div className={`profile-save-feedback ${feedback ? `is-${feedback.type}` : ""}`} role="status" aria-live="polite">
-            {feedback?.type === "success" && <Check size={16} aria-hidden="true" />}
+        <footer className="profile-panel-foot">
+          <span className={`profile-feedback ${feedback ? `is-${feedback.type}` : ""}`} role="status" aria-live="polite">
+            {feedback?.type === "success" && <Check size={14} aria-hidden="true" />}
             {feedback?.text}
-          </div>
-          <div className="profile-actions">
-            {user && (
-              <button className="button button-secondary profile-logout-button" onClick={logout} type="button">
-                <LogOut size={16} aria-hidden="true" />
-                Log out
-              </button>
-            )}
-            {isDirty && (
-              <button className="button button-primary profile-save-button" type="submit" disabled={isSaving}>
-                {isSaving ? <LoaderCircle className="profile-save-spinner" size={16} /> : <Save size={16} />}
-                {isSaving ? "Saving profile..." : "Save profile"}
-              </button>
-            )}
+          </span>
+          <div className="profile-panel-actions">
+            <button className="profile-button" type="button" onClick={resetDetails} disabled={!isDirty || isSaving}>
+              Cancel
+            </button>
+            <button className="profile-button is-primary" type="submit" form="profile-details" disabled={!isDirty || isSaving}>
+              {isSaving && <LoaderCircle className="profile-spin" size={15} aria-hidden="true" />}
+              {isSaving ? "Saving" : "Save Changes"}
+            </button>
           </div>
         </footer>
-      </form>
+      </section>
     </main>
+  );
+}
+
+function AccountRow({ platform: p, handle, onSave }) {
+  const { isDark } = useTheme();
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(handle);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const color = isDark ? p.darkColor : p.color;
+
+  const startEdit = () => {
+    setValue(handle);
+    setError("");
+    setEditing(true);
+  };
+
+  const cancel = () => {
+    setEditing(false);
+    setError("");
+  };
+
+  const submit = async (event) => {
+    event.preventDefault();
+    const next = value.trim();
+    if (!HANDLE_PATTERN.test(next)) {
+      setError("Letters, numbers, dot, dash and underscore only.");
+      return;
+    }
+    if (next === handle) {
+      setEditing(false);
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await onSave(next);
+      setEditing(false);
+    } catch (err) {
+      setError(err.message || "Couldn't save this handle.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <li className={`profile-handle${editing ? " is-editing" : ""}`} style={{ "--pc": color }}>
+      <span className="profile-handle-label">
+        <img src={platformLogo(p, isDark)} alt="" draggable={false} />
+        {editing ? <label htmlFor={`handle-${p.id}`}>{p.name}</label> : p.name}
+      </span>
+
+      {editing ? (
+        <form className="profile-handle-form" onSubmit={submit}>
+          <div className="profile-handle-box is-input">
+            <span aria-hidden="true">@</span>
+            <input
+              id={`handle-${p.id}`}
+              autoFocus
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={40}
+              value={value}
+              placeholder={`${p.name} username`}
+              aria-describedby={`handle-${p.id}-note`}
+              onChange={(event) => setValue(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") cancel();
+              }}
+            />
+          </div>
+          <button className="profile-icon-button is-confirm" type="submit" disabled={busy} aria-label={`Save ${p.name} handle`}>
+            {busy ? <LoaderCircle className="profile-spin" size={15} aria-hidden="true" /> : <Check size={15} aria-hidden="true" />}
+          </button>
+          <button className="profile-icon-button" type="button" onClick={cancel} disabled={busy} aria-label="Cancel">
+            <X size={15} aria-hidden="true" />
+          </button>
+          <small id={`handle-${p.id}-note`} className={error ? "is-error" : ""}>
+            {error || "Enter saves, Esc cancels. Leave empty to disconnect."}
+          </small>
+        </form>
+      ) : (
+        <div className="profile-handle-form">
+          <div className="profile-handle-box">
+            {handle ? (
+              <a href={p.url(encodeURIComponent(handle))} target="_blank" rel="noreferrer">
+                @{handle}
+                <ExternalLink size={12} aria-hidden="true" />
+              </a>
+            ) : (
+              <span className="is-empty">Not connected</span>
+            )}
+          </div>
+          <button className="profile-icon-button" type="button" onClick={startEdit} aria-label={`${handle ? "Edit" : "Add"} ${p.name} handle`} title={handle ? "Edit" : "Add"}>
+            {handle ? <Pencil size={14} aria-hidden="true" /> : <Plus size={15} aria-hidden="true" />}
+          </button>
+        </div>
+      )}
+    </li>
   );
 }

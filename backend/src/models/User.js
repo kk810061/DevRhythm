@@ -26,9 +26,7 @@ const userSchema = new mongoose.Schema(
     university: { type: String, default: "" },
     degree: { type: String, default: "" },
     gradYear: { type: String, default: "" },
-    targetRoles: { type: [String], default: [] },
     skills: { type: [String], default: [] },
-    resumeSummary: { type: String, default: "" },
     platformHandles: {
       leetcode: { type: String, default: "" },
       codeforces: { type: String, default: "" },

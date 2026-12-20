@@ -354,6 +354,7 @@ function Stat({ label, value, unit, sub, accent, size, align }) {
 export default function ContributionSkyline({
   data,
   platformColors = {},
+  platformMeta,
   endDate,
   view: viewProp,
   defaultView = "3d",
@@ -389,9 +390,12 @@ export default function ContributionSkyline({
     const grid = buildGrid(days, end, weekStart, rangeDays);
     return { ...grid, stats: computeStats(grid.cells), months: monthLabels(grid.cells, grid.weeks, locale) };
   }, [data, endKey, seed, weekStart, locale, rangeDays]);
+  // Per-platform colouring (stacked bars, platform legend) only applies when colours are given;
+  // without them the platform counts are used for the hover panel alone.
+  const hasPlatformColors = Object.keys(platformColors).length > 0;
   const activePlatformKeys = React.useMemo(
-    () => [...new Set(model.cells.flatMap((cell) => Object.keys(cell.platforms ?? {})))],
-    [model.cells],
+    () => (hasPlatformColors ? [...new Set(model.cells.flatMap((cell) => Object.keys(cell.platforms ?? {})))] : []),
+    [model.cells, hasPlatformColors],
   );
 
   const [innerView, setInnerView] = React.useState(defaultView);
@@ -708,8 +712,9 @@ export default function ContributionSkyline({
         let r = col[L];
         let g = col[L + 1];
         let bl = col[L + 2];
-        const dayPlatforms = Object.entries(cfg.current.model.cells[i].platforms ?? {})
-          .filter(([, count]) => count > 0);
+        const dayPlatforms = Object.keys(platformRgb).length
+          ? Object.entries(cfg.current.model.cells[i].platforms ?? {}).filter(([, count]) => count > 0)
+          : [];
         if (dayPlatforms.length) {
           const [dominantPlatform] = dayPlatforms.reduce((largest, current) => current[1] > largest[1] ? current : largest);
           const dominantColor = platformRgb[dominantPlatform];
@@ -1305,7 +1310,7 @@ export default function ContributionSkyline({
             ref={tipRef}
             role="tooltip"
             aria-hidden={active < 0}
-            className="pointer-events-none absolute top-3 left-3 z-20 whitespace-normal rounded-md border px-2.5 py-2 text-[12px] leading-tight shadow-lg transition-opacity duration-150 sm:top-4 sm:left-4 motion-reduce:transition-none"
+            className="skyline-tip pointer-events-none absolute top-3 left-3 z-20 whitespace-normal rounded-md border px-2.5 py-2 text-[12px] leading-tight shadow-lg transition-opacity duration-150 sm:top-4 sm:left-4 motion-reduce:transition-none"
             style={{
               opacity: active >= 0 ? 1 : 0,
               maxWidth: "min(360px, 86vw)",
@@ -1322,12 +1327,32 @@ export default function ContributionSkyline({
                   </strong>
                   <span style={{ color: "#cbd5e1" }}> on {dfy.format(dayMs(model.cells[active].date))}</span>
                 </div>
-                {Object.entries(model.cells[active].platforms ?? {}).map(([platform, count]) => (
-                  <div className="flex items-center gap-1.5" key={platform}>
-                    <span aria-hidden="true" className="inline-block h-2 w-2 shrink-0 rounded-sm" style={{ background: platformColors[platform] ?? "#94a3b8" }} />
-                    <span>{PLATFORM_LABELS[platform] ?? platform}: <strong>{nf.format(count)}</strong></span>
-                  </div>
-                ))}
+                {platformMeta ? (
+                  // Only the platforms used that day, each as a small logo with its count underneath.
+                  Object.keys(model.cells[active].platforms ?? {}).length > 0 && (
+                    <div className="skyline-tip-platforms">
+                      {Object.entries(model.cells[active].platforms)
+                        .sort((a, b) => b[1] - a[1])
+                        .map(([platform, count]) => (
+                          <div className="skyline-tip-platform" key={platform} title={platformMeta[platform]?.name ?? platform}>
+                            {platformMeta[platform]?.logo ? (
+                              <img src={platformMeta[platform].logo} alt={platformMeta[platform].name} width="16" height="16" />
+                            ) : (
+                              <span className="skyline-tip-platform-name">{platform}</span>
+                            )}
+                            <strong>{nf.format(count)}</strong>
+                          </div>
+                        ))}
+                    </div>
+                  )
+                ) : (
+                  Object.entries(model.cells[active].platforms ?? {}).map(([platform, count]) => (
+                    <div className="flex items-center gap-1.5" key={platform}>
+                      <span aria-hidden="true" className="inline-block h-2 w-2 shrink-0 rounded-sm" style={{ background: platformColors[platform] ?? "#94a3b8" }} />
+                      <span>{PLATFORM_LABELS[platform] ?? platform}: <strong>{nf.format(count)}</strong></span>
+                    </div>
+                  ))
+                )}
               </div>
             ) : (
               " "

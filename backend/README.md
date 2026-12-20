@@ -1,4 +1,4 @@
-# OpportunityOS Backend
+# DevRhythm Backend
 
 Modular, production-ready Express.js backend with MongoDB persistence (database-backed routes return `503 DB_UNAVAILABLE` when MongoDB is unreachable), JWT authentication, rate limiting, and integrations with competitive programming platforms (CodeChef, Codeforces, LeetCode, GeeksforGeeks, GitHub, Devpost).
 
@@ -25,9 +25,7 @@ backend/
 │   │   ├── rateLimiter.js         # Express rate limiters (auth & API)
 │   │   └── requireDatabase.js     # 503 DB_UNAVAILABLE guard for database routes
 │   ├── models/
-│   │   ├── Application.js     # Opportunity application schema
 │   │   ├── GrowthLog.js       # User activity log schema
-│   │   ├── Opportunity.js     # Career opportunity schema
 │   │   └── User.js            # User account & platform handles schema
 │   ├── routes/
 │   │   ├── auth.routes.js     # /api/auth/*

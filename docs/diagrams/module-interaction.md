@@ -4,9 +4,9 @@
 flowchart TB
   subgraph Frontend["Frontend"]
     Shell["AppShell and navigation"]
-    Pages["Dashboard, Calendar, Applications, Profile, Auth"]
+    Pages["Dashboard, Calendar, Profile, Auth"]
     Context["AppContext"]
-    Services["API client: auth, growth, platform, contest, application"]
+    Services["API client: auth, growth, platform, contest"]
     Shell --> Pages
     Pages <--> Context
     Pages --> Services

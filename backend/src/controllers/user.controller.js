@@ -7,7 +7,7 @@ export async function updateProfile(req, res) {
       ? req.body
       : {};
     const updates = {};
-    const stringLimits = { name: 80, email: 254, university: 120, degree: 120, gradYear: 4, resumeSummary: 1000 };
+    const stringLimits = { name: 80, email: 254, university: 120, degree: 120, gradYear: 4 };
 
     for (const [field, maxLength] of Object.entries(stringLimits)) {
       if (typeof body[field] !== "string") continue;
@@ -31,14 +31,16 @@ export async function updateProfile(req, res) {
     }
 
     if (typeof body.profileImage === "string") {
-      const isValidImage = /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(body.profileImage);
+      // Either an uploaded image, or "avatar:1" to "avatar:14" for a built-in avatar.
+      const isValidImage = /^avatar:(?:1[0-4]|[1-9])$/.test(body.profileImage)
+        || /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(body.profileImage);
       if (body.profileImage.length > 240_000 || (body.profileImage && !isValidImage)) {
         return res.status(400).json({ error: "Profile image must be a JPEG, PNG, or WebP under 170 KB." });
       }
       updates.profileImage = body.profileImage;
     }
 
-    for (const field of ["skills", "targetRoles"]) {
+    for (const field of ["skills"]) {
       if (body[field] === undefined) continue;
       const isValidList = Array.isArray(body[field])
         && body[field].length <= 30

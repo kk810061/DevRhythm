@@ -1,0 +1,88 @@
+/* Shared rank ladder (Codeforces ranks, CodeChef stars). Each band's colour comes in as --r. */
+.rank-ladder {
+  position: relative;
+  margin-top: 28px;
+  padding-top: 10px;
+}
+
+.rank-bands {
+  display: grid;
+  grid-template-columns: repeat(var(--bands, 10), minmax(0, 1fr));
+  gap: clamp(2px, 0.35vw, 5px);
+}
+
+.rank-band {
+  display: grid;
+  gap: 8px;
+}
+
+/* Each band is a track in its rank colour, filled up to the rating. */
+.rank-band i {
+  position: relative;
+  height: 40px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--r) 13%, transparent);
+  overflow: hidden;
+}
+
+.rank-band i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: calc(var(--fill) * 100%);
+  background: var(--r);
+  animation: rank-fill 0.55s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  animation-delay: calc(var(--i) * 45ms);
+}
+
+@keyframes rank-fill {
+  from {
+    width: 0;
+  }
+}
+
+.rank-band b {
+  color: color-mix(in srgb, var(--r) 70%, var(--c-70706d));
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.rank-band.is-current b {
+  color: var(--r);
+  font-weight: 750;
+}
+
+/* Now and peak: thin pins standing over the ladder. */
+.rank-marker {
+  position: absolute;
+  top: 0;
+  left: calc(var(--x) * 100%);
+  width: 3px;
+  height: 60px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: var(--c-171717);
+  box-shadow: 0 0 0 2px var(--c-ffffff);
+}
+
+.rank-marker.is-peak {
+  width: 0;
+  margin-left: 0;
+  border-left: 2px dashed var(--c-70706d);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rank-band i::after {
+    animation: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .rank-band b {
+    font-size: 9px;
+  }
+}

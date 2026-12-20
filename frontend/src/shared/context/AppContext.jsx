@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   checkSession,
   fetchHealth,
@@ -12,26 +12,43 @@ import { clearLegacyBrowserData, getStoredToken, onConnectionIssue } from "../se
 import {
   addCalendarEventRemote,
   fetchGrowthLogs,
-  submitGrowthLog,
   toggleReminderRemote,
   updateDailyGoal,
 } from "../services/growthService.js";
 import { fetchLiveCodeChefStats } from "../services/codechefService.js";
-import { fetchLiveGfgStats } from "../services/gfgService.js";
+import { fetchGfgDailyChallenge, fetchLiveGfgStats } from "../services/gfgService.js";
 import { fetchLiveLeetCodeStats, fetchDailyChallenge } from "../services/leetcodeService.js";
 import { fetchLiveGitHubStats } from "../services/githubService.js";
 import { fetchLiveCodeforcesStats } from "../services/codeforcesService.js";
 import { fetchLiveContests } from "../services/contestClientService.js";
-import {
-  fetchApplications,
-  createRemoteApplication,
-  updateRemoteApplication,
-  deleteRemoteApplication,
-} from "../services/applicationService.js";
+import { fetchCombinedActivity } from "../services/platformDetailsService.js";
 
 const AppContext = createContext(undefined);
 
 const SIGN_IN_REQUIRED = "Sign in to save your data.";
+
+// Set when an account is created and cleared once the "connect your platforms" card is
+// finished or skipped. Kept per account, so reloading before then still shows the card.
+const connectPlatformsKey = (userId) => `devrhythm_connect_platforms_${userId}`;
+
+function readConnectPlatformsPending(userId) {
+  if (!userId) return false;
+  try {
+    return localStorage.getItem(connectPlatformsKey(userId)) === "pending";
+  } catch {
+    return false;
+  }
+}
+
+function writeConnectPlatformsPending(userId, pending) {
+  if (!userId) return;
+  try {
+    if (pending) localStorage.setItem(connectPlatformsKey(userId), "pending");
+    else localStorage.removeItem(connectPlatformsKey(userId));
+  } catch {
+    // Storage blocked: the card then shows only until this tab reloads.
+  }
+}
 
 function getPlatformSyncTime(data) {
   const timestamp = data?.syncedAt || data?.updatedAt;
@@ -48,7 +65,7 @@ function getPageFromUrl() {
     window.history.replaceState({ page: "profile" }, "", "/profile");
     return "profile";
   }
-  const validPages = ["overview", "career", "applications", "calendar", "profile", "auth"];
+  const validPages = ["overview", "platforms", "calendar", "profile", "auth"];
   return validPages.includes(path) ? path : "404";
 }
 
@@ -58,9 +75,7 @@ const EMPTY_PROFILE = {
   university: "",
   degree: "",
   gradYear: "",
-  targetRoles: [],
   skills: [],
-  resumeSummary: "",
   platformHandles: { leetcode: "", codeforces: "", codechef: "", geeksforgeeks: "", gfg: "", github: "" },
   profileImage: "",
 };
@@ -84,6 +99,12 @@ const EMPTY_GROWTH_STATS = {
   monthlyActivity: [],
   annualActivity: [],
   recentLogs: [],
+  // Cumulative calendar summed across all connected platforms (from /api/platforms/activity).
+  platformActivity: [],
+  platformActivityError: null,
+  platformActivitySources: {},
+  // Activity the user logged in DevRhythm itself, with its platform.
+  loggedEvents: [],
 };
 
 function profileFromUser(user) {
@@ -94,353 +115,13 @@ function profileFromUser(user) {
     university: user.university || "",
     degree: user.degree || "",
     gradYear: user.gradYear || "",
-    targetRoles: user.targetRoles || [],
     skills: user.skills || [],
-    resumeSummary: user.resumeSummary || "",
     platformHandles: { ...EMPTY_PROFILE.platformHandles, ...(user.platformHandles || {}) },
     profileImage: user.profileImage || "",
   };
 }
 
-function normalizeApplication(app) {
-  return { ...app, id: String(app._id || app.id) };
-}
-
-export function AppProvider({ children }) {
-  const [activePage, setActivePageState] = useState(() => getPageFromUrl());
-
-  const setActivePage = (page) => {
-    setActivePageState(page);
-    try {
-      if (typeof window !== "undefined") {
-        const targetUrl = page === "overview" ? "/" : `/${page}`;
-        if (window.location.pathname !== targetUrl) {
-          window.history.pushState({ page }, "", targetUrl);
-        }
-      }
-    } catch (e) {
-      console.warn("Failed to update history state:", e);
-    }
-  };
-
-  useEffect(() => {
-    const handlePopState = () => {
-      setActivePageState(getPageFromUrl());
-    };
-    window.addEventListener("popstate", handlePopState);
-    return () => window.removeEventListener("popstate", handlePopState);
-  }, []);
-
-  const [user, setUser] = useState(null);
-  const [isSessionLoading, setIsSessionLoading] = useState(() => Boolean(getStoredToken()));
-  const [connection, setConnection] = useState({ api: "checking", database: null });
-  const [actionError, setActionError] = useState("");
-  const syncAllPlatformsRef = useRef(null);
-  const [authReturnPage, setAuthReturnPage] = useState("overview");
-  const openAuthPage = () => {
-    setAuthReturnPage(activePage === "auth" ? "overview" : activePage);
-    setActivePage("auth");
-  };
-  const closeAuthPage = () => setActivePage(authReturnPage);
-
-  const [profile, setProfile] = useState(EMPTY_PROFILE);
-  const [applications, setApplications] = useState([]);
-  const [applicationsError, setApplicationsError] = useState("");
-  const [isApplicationsLoading, setIsApplicationsLoading] = useState(false);
-  const [growthStats, setGrowthStats] = useState(EMPTY_GROWTH_STATS);
-  const [contests, setContests] = useState([]);
-  const [contestsError, setContestsError] = useState("");
-  const [isContestsLoading, setIsContestsLoading] = useState(true);
-  const [customEvents, setCustomEvents] = useState([]);
-  const [reminderIds, setReminderIds] = useState([]);
-  const [dailyChallenge, setDailyChallenge] = useState(null);
-  const [dailyChallengeError, setDailyChallengeError] = useState("");
-  const [isDailyChallengeLoading, setIsDailyChallengeLoading] = useState(true);
-
-  // Runs `action` and reports a failure to the user instead of hiding it. Forms pass
-  // `rethrow` so they can stay open; other callers get `undefined` back on failure.
-  const runAction = async (action, { rethrow = false } = {}) => {
-    try {
-      setActionError("");
-      return await action();
-    } catch (err) {
-      setActionError(err?.message || "Something went wrong. Please try again.");
-      if (rethrow) throw err;
-      return undefined;
-    }
-  };
-
-  const requireUser = () => {
-    if (user) return;
-    openAuthPage();
-    const err = new Error(SIGN_IN_REQUIRED);
-    setActionError(err.message);
-    throw err;
-  };
-
-  const applyGrowth = (growth) => {
-    if (!growth) return;
-    setGrowthStats((prev) => ({ ...prev, ...growth }));
-  };
-
-  const applyCalendar = (calendar) => {
-    if (!calendar) return;
-    setCustomEvents(Array.isArray(calendar.events) ? calendar.events : []);
-    setReminderIds(Array.isArray(calendar.reminderIds) ? calendar.reminderIds : []);
-  };
-
-  const refreshLiveContests = async (force = false) => {
-    setIsContestsLoading(true);
-    try {
-      setContests(await fetchLiveContests({ force }));
-      setContestsError("");
-    } catch (err) {
-      setContestsError(err.message);
-    } finally {
-      setIsContestsLoading(false);
-    }
-  };
-
-  const refreshDailyChallenge = async () => {
-    setIsDailyChallengeLoading(true);
-    try {
-      const res = await fetchDailyChallenge();
-      if (res?.success && res.data) {
-        setDailyChallenge(res.data);
-        setDailyChallengeError("");
-        return res.data;
-      }
-      setDailyChallenge(null);
-      setDailyChallengeError(res?.error || "Today's challenge is unavailable right now.");
-    } catch (err) {
-      setDailyChallenge(null);
-      setDailyChallengeError(err.message);
-    } finally {
-      setIsDailyChallengeLoading(false);
-    }
-    return null;
-  };
-
-  const refreshApplications = async () => {
-    if (!getStoredToken()) {
-      setApplications([]);
-      setApplicationsError("");
-      return;
-    }
-    setIsApplicationsLoading(true);
-    try {
-      const list = await fetchApplications();
-      setApplications(list.map(normalizeApplication));
-      setApplicationsError("");
-    } catch (err) {
-      setApplicationsError(err.message);
-    } finally {
-      setIsApplicationsLoading(false);
-    }
-  };
-
-  const loadGrowthLogs = async () => {
-    try {
-      const logs = await fetchGrowthLogs();
-      const events = logs.map((log) => ({
-        date: String(log.date).slice(0, 10),
-        platform: log.platform,
-        problemsSolved: Number(log.problemsSolved) || 1,
-        difficulty: "",
-        category: "Logged activity",
-        notes: log.notes || `Logged ${log.problemsSolved} on ${log.platform}`,
-      }));
-      setGrowthStats((prev) => ({
-        ...prev,
-        monthlyActivity: mergeLiveEventsIntoMonthlyActivity(prev.monthlyActivity, events),
-        annualActivity: mergeLiveEventsIntoAnnualActivity(prev.annualActivity, events),
-        recentLogs: [...events, ...(prev.recentLogs || [])].slice(0, 20),
-      }));
-    } catch (err) {
-      setActionError(`Could not load your logged activity: ${err.message}`);
-    }
-  };
-
-  // Puts a signed-in user's server data into state, then fetches everything that depends on it.
-  const startUserSession = (sessionUser) => {
-    setUser(sessionUser);
-    setProfile(profileFromUser(sessionUser));
-    setGrowthStats({ ...EMPTY_GROWTH_STATS, ...(sessionUser.growth || {}) });
-    applyCalendar(sessionUser.calendar);
-    refreshApplications();
-    loadGrowthLogs();
-    const handles = sessionUser.platformHandles;
-    if (handles && Object.values(handles).some(Boolean)) {
-      setTimeout(() => syncAllPlatformsRef.current?.(handles)?.catch(() => {}), 0);
-    }
-  };
-
-  const resetUserState = () => {
-    setUser(null);
-    setProfile(EMPTY_PROFILE);
-    setApplications([]);
-    setApplicationsError("");
-    setGrowthStats(EMPTY_GROWTH_STATS);
-    setCustomEvents([]);
-    setReminderIds([]);
-  };
-
-  const restoreSession = async () => {
-    if (!getStoredToken()) {
-      setIsSessionLoading(false);
-      return;
-    }
-    setIsSessionLoading(true);
-    const result = await checkSession();
-    if (result.user) {
-      startUserSession(result.user);
-    } else if (result.error) {
-      setActionError(`Could not restore your session: ${result.error.message}`);
-    }
-    setIsSessionLoading(false);
-  };
-
-  const recheckConnection = async () => {
-    try {
-      const health = await fetchHealth();
-      const next = { api: "online", database: Boolean(health.database) };
-      setConnection(next);
-      return next;
-    } catch {
-      const next = { api: "offline", database: null };
-      setConnection(next);
-      return next;
-    }
-  };
-
-  // Retry button: check the server again and reload whatever failed.
-  const retryConnection = async () => {
-    const next = await recheckConnection();
-    if (next.api !== "online") return;
-    if (contestsError || contests.length === 0) refreshLiveContests();
-    if (dailyChallengeError || !dailyChallenge) refreshDailyChallenge();
-    if (next.database && !user && getStoredToken()) restoreSession();
-    else if (next.database && user && applicationsError) refreshApplications();
-  };
-
-  useEffect(() => {
-    clearLegacyBrowserData();
-    const stopListening = onConnectionIssue((kind) => {
-      setConnection((prev) =>
-        kind === "offline" ? { api: "offline", database: null } : { ...prev, api: "online", database: false },
-      );
-    });
-
-    let cancelled = false;
-    (async () => {
-      await Promise.resolve();
-      if (cancelled) return;
-      recheckConnection();
-      restoreSession();
-      refreshLiveContests();
-      refreshDailyChallenge();
-    })();
-
-    return () => {
-      cancelled = true;
-      stopListening();
-    };
-    // Runs once on start-up.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const login = async (email, password) => {
-    const data = await loginUser(email, password);
-    if (data.user) startUserSession(data.user);
-    return data;
-  };
-
-  const register = async (userData) => {
-    const data = await registerUser(userData);
-    if (data.user) startUserSession(data.user);
-    return data;
-  };
-
-  const logout = async () => {
-    const logoutRequest = logoutUser();
-    resetUserState();
-    setActivePage("overview");
-    await logoutRequest;
-  };
-
-  const updateProfile = (updated) => runAction(async () => {
-    requireUser();
-    const next = { ...profile, ...updated };
-    const savedUser = await updateProfileRemote(next);
-    setUser(savedUser);
-    setProfile(profileFromUser(savedUser));
-    const handles = updated.platformHandles || savedUser?.platformHandles;
-    if (handles && Object.values(handles).some(Boolean)) {
-      syncAllPlatformsRef.current?.(handles)?.catch(() => {});
-    }
-    return savedUser;
-  }, { rethrow: true });
-
-  const createManualApplication = (appData) => runAction(async () => {
-    requireUser();
-    const saved = await createRemoteApplication(appData);
-    setApplications((prev) => [normalizeApplication(saved), ...prev]);
-    return saved;
-  }, { rethrow: true });
-
-  const updateApplicationFields = (id, fields) => runAction(async () => {
-    requireUser();
-    if (!id || String(id) === "undefined") return null;
-    const saved = await updateRemoteApplication(id, fields);
-    setApplications((prev) =>
-      prev.map((app) => (app.id === String(id) ? normalizeApplication(saved) : app)),
-    );
-    return saved;
-  });
-
-  const updateApplicationStatus = (id, status) => updateApplicationFields(id, { status });
-  const updateApplicationNotes = (id, notes) => updateApplicationFields(id, { notes });
-
-  const deleteApplication = (id) => runAction(async () => {
-    requireUser();
-    await deleteRemoteApplication(id);
-    setApplications((prev) => prev.filter((app) => app.id !== String(id)));
-  });
-
-  const setDailyGoal = (goal) => runAction(async () => {
-    requireUser();
-    const target = Math.max(1, parseInt(goal, 10) || 1);
-    applyGrowth(await updateDailyGoal(target));
-  });
-
-  const completeDailyChallenge = () => runAction(async () => {
-    requireUser();
-    if (!dailyChallenge || growthStats.dailyChallengeCompleted) return;
-    const notes = `Solved Daily Challenge: ${dailyChallenge.title}`;
-    const data = await submitGrowthLog({
-      platform: dailyChallenge.platform || "LeetCode",
-      problemsSolved: 1,
-      notes,
-      dailyChallenge: true,
-    });
-    applyGrowth(data.growth);
-    const event = {
-      date: String(data.log?.date || new Date().toISOString()).slice(0, 10),
-      platform: dailyChallenge.platform || "LeetCode",
-      problemsSolved: 1,
-      difficulty: dailyChallenge.difficulty || "",
-      category: dailyChallenge.category || "Daily challenge",
-      notes,
-    };
-    setGrowthStats((prev) => ({
-      ...prev,
-      monthlyActivity: mergeLiveEventsIntoMonthlyActivity(prev.monthlyActivity, [event]),
-      annualActivity: mergeLiveEventsIntoAnnualActivity(prev.annualActivity, [event]),
-      recentLogs: [event, ...(prev.recentLogs || [])].slice(0, 20),
-    }));
-  });
-
-  // Helper to merge live platform submissions and activity events into rolling monthlyActivity
+// Helpers to merge live platform submissions and activity events into the rolling 30-day and 365-day activity
 function mergeLiveEventsIntoMonthlyActivity(currentMonthly = [], incomingEvents = []) {
   const today = new Date().toISOString().split("T")[0];
   const activityByDate = new Map(
@@ -515,6 +196,291 @@ function mergeLiveEventsIntoAnnualActivity(currentAnnual = [], incomingEvents = 
   });
 }
 
+export function AppProvider({ children }) {
+  const [activePage, setActivePageState] = useState(() => getPageFromUrl());
+
+  // `search` (e.g. "?tab=github") lets a link open a page in a particular state.
+  const setActivePage = (page, { search = "" } = {}) => {
+    try {
+      if (typeof window !== "undefined") {
+        const targetUrl = `${page === "overview" ? "/" : `/${page}`}${search}`;
+        if (`${window.location.pathname}${window.location.search}` !== targetUrl) {
+          window.history.pushState({ page }, "", targetUrl);
+        }
+      }
+    } catch (e) {
+      console.warn("Failed to update history state:", e);
+    }
+    // Update the URL first so the page reads its query string when it mounts.
+    setActivePageState(page);
+    setNavigationCount((n) => n + 1);
+  };
+
+  // Moving to another page starts it at the top; otherwise the new page opens at the
+  // scroll depth of the old one (the platform cards sit low on the Overview page).
+  // Back and forward are left to the browser's own scroll restoration.
+  const [navigationCount, setNavigationCount] = useState(0);
+  useLayoutEffect(() => {
+    if (navigationCount) window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }, [navigationCount]);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setActivePageState(getPageFromUrl());
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
+  const [user, setUser] = useState(null);
+  const [isSessionLoading, setIsSessionLoading] = useState(() => Boolean(getStoredToken()));
+  const [connection, setConnection] = useState({ api: "checking", database: null });
+  const [actionError, setActionError] = useState("");
+  const syncAllPlatformsRef = useRef(null);
+  const [authReturnPage, setAuthReturnPage] = useState("overview");
+  const openAuthPage = () => {
+    setAuthReturnPage(activePage === "auth" ? "overview" : activePage);
+    setActivePage("auth");
+  };
+  const closeAuthPage = () => setActivePage(authReturnPage);
+
+  const [profile, setProfile] = useState(EMPTY_PROFILE);
+  const [isConnectingPlatforms, setIsConnectingPlatforms] = useState(false);
+  const [growthStats, setGrowthStats] = useState(EMPTY_GROWTH_STATS);
+  const [contests, setContests] = useState([]);
+  const [contestsError, setContestsError] = useState("");
+  const [isContestsLoading, setIsContestsLoading] = useState(true);
+  const [customEvents, setCustomEvents] = useState([]);
+  const [reminderIds, setReminderIds] = useState([]);
+  // Today's problem on each platform that publishes one: { data, error, loading } per platform id.
+  const [dailyChallenges, setDailyChallenges] = useState({
+    leetcode: { data: null, error: "", loading: true },
+    geeksforgeeks: { data: null, error: "", loading: true },
+  });
+
+  // Runs `action` and reports a failure to the user instead of hiding it. Forms pass
+  // `rethrow` so they can stay open; other callers get `undefined` back on failure.
+  const runAction = async (action, { rethrow = false } = {}) => {
+    try {
+      setActionError("");
+      return await action();
+    } catch (err) {
+      setActionError(err?.message || "Something went wrong. Please try again.");
+      if (rethrow) throw err;
+      return undefined;
+    }
+  };
+
+  const requireUser = () => {
+    if (user) return;
+    openAuthPage();
+    const err = new Error(SIGN_IN_REQUIRED);
+    setActionError(err.message);
+    throw err;
+  };
+
+  const applyGrowth = (growth) => {
+    if (!growth) return;
+    setGrowthStats((prev) => ({ ...prev, ...growth }));
+  };
+
+  const applyCalendar = (calendar) => {
+    if (!calendar) return;
+    setCustomEvents(Array.isArray(calendar.events) ? calendar.events : []);
+    setReminderIds(Array.isArray(calendar.reminderIds) ? calendar.reminderIds : []);
+  };
+
+  const refreshLiveContests = async (force = false) => {
+    setIsContestsLoading(true);
+    try {
+      setContests(await fetchLiveContests({ force }));
+      setContestsError("");
+    } catch (err) {
+      setContestsError(err.message);
+    } finally {
+      setIsContestsLoading(false);
+    }
+  };
+
+  const DAILY_CHALLENGE_SOURCES = { leetcode: fetchDailyChallenge, geeksforgeeks: fetchGfgDailyChallenge };
+
+  // Reloads one platform's daily problem, or all of them when no id is given.
+  const refreshDailyChallenge = (id) => {
+    const ids = id ? [id] : Object.keys(DAILY_CHALLENGE_SOURCES);
+    return Promise.all(
+      ids.map(async (key) => {
+        setDailyChallenges((prev) => ({ ...prev, [key]: { ...prev[key], loading: true } }));
+        let next;
+        try {
+          const res = await DAILY_CHALLENGE_SOURCES[key]();
+          next = res?.success && res.data
+            ? { data: res.data, error: "", loading: false }
+            : { data: null, error: res?.error || "Today's problem is unavailable right now.", loading: false };
+        } catch (err) {
+          next = { data: null, error: err.message, loading: false };
+        }
+        setDailyChallenges((prev) => ({ ...prev, [key]: next }));
+      }),
+    );
+  };
+
+  const loadGrowthLogs = async () => {
+    try {
+      const logs = await fetchGrowthLogs();
+      const events = logs.map((log) => ({
+        date: String(log.date).slice(0, 10),
+        platform: log.platform,
+        problemsSolved: Number(log.problemsSolved) || 1,
+        difficulty: "",
+        category: "Logged activity",
+        notes: log.notes || `Logged ${log.problemsSolved} on ${log.platform}`,
+      }));
+      setGrowthStats((prev) => ({
+        ...prev,
+        monthlyActivity: mergeLiveEventsIntoMonthlyActivity(prev.monthlyActivity, events),
+        annualActivity: mergeLiveEventsIntoAnnualActivity(prev.annualActivity, events),
+        loggedEvents: [...events, ...(prev.loggedEvents || [])],
+        recentLogs: [...events, ...(prev.recentLogs || [])].slice(0, 20),
+      }));
+    } catch (err) {
+      setActionError(`Could not load your logged activity: ${err.message}`);
+    }
+  };
+
+  // Puts a signed-in user's server data into state, then fetches everything that depends on it.
+  const startUserSession = (sessionUser) => {
+    setUser(sessionUser);
+    setProfile(profileFromUser(sessionUser));
+    setIsConnectingPlatforms(readConnectPlatformsPending(sessionUser._id));
+    setGrowthStats({ ...EMPTY_GROWTH_STATS, ...(sessionUser.growth || {}) });
+    applyCalendar(sessionUser.calendar);
+    loadGrowthLogs();
+    const handles = sessionUser.platformHandles;
+    if (handles && Object.values(handles).some(Boolean)) {
+      setTimeout(() => syncAllPlatformsRef.current?.(handles)?.catch(() => {}), 0);
+    }
+  };
+
+  const resetUserState = () => {
+    setUser(null);
+    setProfile(EMPTY_PROFILE);
+    setIsConnectingPlatforms(false);
+    setGrowthStats(EMPTY_GROWTH_STATS);
+    setCustomEvents([]);
+    setReminderIds([]);
+  };
+
+  const restoreSession = async () => {
+    if (!getStoredToken()) {
+      setIsSessionLoading(false);
+      return;
+    }
+    setIsSessionLoading(true);
+    const result = await checkSession();
+    if (result.user) {
+      startUserSession(result.user);
+    } else if (result.error) {
+      setActionError(`Could not restore your session: ${result.error.message}`);
+    }
+    setIsSessionLoading(false);
+  };
+
+  const recheckConnection = async () => {
+    try {
+      const health = await fetchHealth();
+      const next = { api: "online", database: Boolean(health.database) };
+      setConnection(next);
+      return next;
+    } catch {
+      const next = { api: "offline", database: null };
+      setConnection(next);
+      return next;
+    }
+  };
+
+  // Retry button: check the server again and reload whatever failed.
+  const retryConnection = async () => {
+    const next = await recheckConnection();
+    if (next.api !== "online") return;
+    if (contestsError || contests.length === 0) refreshLiveContests();
+    if (Object.values(dailyChallenges).some((c) => c.error || !c.data)) refreshDailyChallenge();
+    if (next.database && !user && getStoredToken()) restoreSession();
+  };
+
+  useEffect(() => {
+    clearLegacyBrowserData();
+    const stopListening = onConnectionIssue((kind) => {
+      setConnection((prev) =>
+        kind === "offline" ? { api: "offline", database: null } : { ...prev, api: "online", database: false },
+      );
+    });
+
+    let cancelled = false;
+    (async () => {
+      await Promise.resolve();
+      if (cancelled) return;
+      recheckConnection();
+      restoreSession();
+      refreshLiveContests();
+      refreshDailyChallenge();
+    })();
+
+    return () => {
+      cancelled = true;
+      stopListening();
+    };
+    // Runs once on start-up.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const login = async (email, password) => {
+    const data = await loginUser(email, password);
+    if (data.user) startUserSession(data.user);
+    return data;
+  };
+
+  const register = async (userData) => {
+    const data = await registerUser(userData);
+    if (data.user) {
+      writeConnectPlatformsPending(data.user._id, true);
+      startUserSession(data.user);
+    }
+    return data;
+  };
+
+  // Closes the first-run "connect your platforms" card (saved or skipped) and opens the home page.
+  const finishConnectingPlatforms = () => {
+    writeConnectPlatformsPending(user?._id, false);
+    setIsConnectingPlatforms(false);
+    setActivePage("overview");
+  };
+
+  const logout = async () => {
+    const logoutRequest = logoutUser();
+    resetUserState();
+    setActivePage("overview");
+    await logoutRequest;
+  };
+
+  const updateProfile = (updated) => runAction(async () => {
+    requireUser();
+    const next = { ...profile, ...updated };
+    const savedUser = await updateProfileRemote(next);
+    setUser(savedUser);
+    setProfile(profileFromUser(savedUser));
+    const handles = updated.platformHandles || savedUser?.platformHandles;
+    if (handles && Object.values(handles).some(Boolean)) {
+      syncAllPlatformsRef.current?.(handles)?.catch(() => {});
+    }
+    return savedUser;
+  }, { rethrow: true });
+
+  const setDailyGoal = (goal) => runAction(async () => {
+    requireUser();
+    const target = Math.max(1, parseInt(goal, 10) || 1);
+    applyGrowth(await updateDailyGoal(target));
+  });
+
   const syncCodeChefData = async (handleToUse, options = { force: true }) => {
     const handle = handleToUse || profile.platformHandles?.codechef;
     if (!handle) {
@@ -555,8 +521,8 @@ function mergeLiveEventsIntoAnnualActivity(currentAnnual = [], incomingEvents = 
           ? []
           : [ccLog];
 
-        const updatedMonthly = mergeLiveEventsIntoMonthlyActivity(prev.monthlyActivity, incomingLogs);
-        const updatedAnnual = mergeLiveEventsIntoAnnualActivity(prev.annualActivity || [], incomingLogs);
+        const updatedMonthly = prev.monthlyActivity;
+        const updatedAnnual = prev.annualActivity;
         const nextSolved = typeof live.problemsSolved === "number" ? live.problemsSolved : (currentCodeChef.solved ?? 0);
         const totalSolved =
           (Number(prev.leetcode?.solved) || 0) +
@@ -662,8 +628,8 @@ function mergeLiveEventsIntoAnnualActivity(currentAnnual = [], incomingEvents = 
           return !currentLogs.some((exist) => exist.notes === inc.notes && exist.date === inc.date);
         });
 
-        const updatedMonthly = mergeLiveEventsIntoMonthlyActivity(prev.monthlyActivity, incomingLogs);
-        const updatedAnnual = mergeLiveEventsIntoAnnualActivity(prev.annualActivity || [], incomingLogs);
+        const updatedMonthly = prev.monthlyActivity;
+        const updatedAnnual = prev.annualActivity;
         const nextSolved = typeof live.problemsSolved === "number" ? live.problemsSolved : (currentGfg.solved ?? 0);
         const totalSolved =
           (Number(prev.leetcode?.solved) || 0) +
@@ -747,8 +713,8 @@ function mergeLiveEventsIntoAnnualActivity(currentAnnual = [], incomingEvents = 
           return !currentLogs.some((exist) => exist.notes === inc.notes && exist.date === inc.date);
         });
 
-        const updatedMonthly = mergeLiveEventsIntoMonthlyActivity(prev.monthlyActivity, live.recentSubmissions || []);
-        const updatedAnnual = mergeLiveEventsIntoAnnualActivity(prev.annualActivity || [], live.recentSubmissions || []);
+        const updatedMonthly = prev.monthlyActivity;
+        const updatedAnnual = prev.annualActivity;
         const totalSolved =
           (Number(liveSolved) || 0) +
           (Number(prev.codeforces?.solved) || 0) +
@@ -820,8 +786,8 @@ function mergeLiveEventsIntoAnnualActivity(currentAnnual = [], incomingEvents = 
           return !currentLogs.some((exist) => exist.notes === inc.notes && exist.date === inc.date);
         });
 
-        const updatedMonthly = mergeLiveEventsIntoMonthlyActivity(prev.monthlyActivity, incomingLogs);
-        const updatedAnnual = mergeLiveEventsIntoAnnualActivity(prev.annualActivity || [], incomingLogs);
+        const updatedMonthly = prev.monthlyActivity;
+        const updatedAnnual = prev.annualActivity;
 
         return {
           ...prev,
@@ -887,8 +853,8 @@ function mergeLiveEventsIntoAnnualActivity(currentAnnual = [], incomingEvents = 
           return !currentLogs.some((exist) => exist.notes === inc.notes && exist.date === inc.date);
         });
 
-        const updatedMonthly = mergeLiveEventsIntoMonthlyActivity(prev.monthlyActivity, live.recentSubmissions || []);
-        const updatedAnnual = mergeLiveEventsIntoAnnualActivity(prev.annualActivity || [], live.recentSubmissions || []);
+        const updatedMonthly = prev.monthlyActivity;
+        const updatedAnnual = prev.annualActivity;
         const totalSolved =
           (Number(prev.leetcode?.solved) || 0) +
           (Number(liveSolved) || 0) +
@@ -918,8 +884,21 @@ function mergeLiveEventsIntoAnnualActivity(currentAnnual = [], incomingEvents = 
     }
   };
 
+  const syncPlatformActivity = async (handles, options = {}) => {
+    const result = await fetchCombinedActivity(handles, options);
+    setGrowthStats((prev) => ({
+      ...prev,
+      platformActivity: result.success ? result.data.calendar : prev.platformActivity,
+      platformActivitySources: result.success ? result.data.sources || {} : prev.platformActivitySources,
+      platformActivityError: result.success ? null : result.error,
+    }));
+    return result;
+  };
+
   const syncAllPlatforms = async (handlesToUse = null) => {
     const handles = handlesToUse || profile.platformHandles || {};
+    // Runs alongside the per-platform syncs; the server fetches each platform's full calendar.
+    const activityRequest = syncPlatformActivity(handles);
     const results = [];
     if (handles.leetcode) {
       results.push(await syncLeetCodeData(handles.leetcode, { force: false }));
@@ -940,6 +919,7 @@ function mergeLiveEventsIntoAnnualActivity(currentAnnual = [], incomingEvents = 
     if (handles.github) {
       results.push(await syncGitHubData(handles.github, { force: false }));
     }
+    await activityRequest;
     return results;
   };
   useEffect(() => {
@@ -964,10 +944,6 @@ function mergeLiveEventsIntoAnnualActivity(currentAnnual = [], incomingEvents = 
     ...contests,
   ].map((event) => ({ ...event, isReminderSet: reminderSet.has(event.id) }));
 
-  const dailyChallengeView = dailyChallenge
-    ? { ...dailyChallenge, completed: Boolean(growthStats.dailyChallengeCompleted) }
-    : null;
-
   return (
     <AppContext.Provider
       value={{
@@ -986,14 +962,8 @@ function mergeLiveEventsIntoAnnualActivity(currentAnnual = [], incomingEvents = 
         logout,
         profile,
         updateProfile,
-        applications,
-        applicationsError,
-        isApplicationsLoading,
-        refreshApplications,
-        createManualApplication,
-        updateApplicationStatus,
-        updateApplicationNotes,
-        deleteApplication,
+        isConnectingPlatforms,
+        finishConnectingPlatforms,
         growthStats,
         setDailyGoal,
         syncCodeChefData,
@@ -1002,11 +972,8 @@ function mergeLiveEventsIntoAnnualActivity(currentAnnual = [], incomingEvents = 
         syncGitHubData,
         syncCodeforcesData,
         syncAllPlatforms,
-        dailyChallenge: dailyChallengeView,
-        dailyChallengeError,
-        isDailyChallengeLoading,
+        dailyChallenges,
         refreshDailyChallenge,
-        completeDailyChallenge,
         calendarEvents,
         contestsError,
         isContestsLoading,
