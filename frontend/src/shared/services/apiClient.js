@@ -1,9 +1,12 @@
 const API_BASE = import.meta.env.VITE_API_URL || "";
 
 export const TOKEN_STORAGE_KEY = "devrhythm_auth_token";
+// The signed-in account as the server last returned it, so a reload can show it at once
+// instead of looking signed out until the server answers.
+export const USER_STORAGE_KEY = "devrhythm_session_user";
 export const OFFLINE_MESSAGE = "Can't reach the server. Check that the backend is running and try again.";
 
-// The sign-in token is the only thing this app keeps in the browser.
+// The browser keeps the sign-in token and a copy of the signed-in account; both go on sign-out.
 export function getStoredToken() {
   try {
     return localStorage.getItem(TOKEN_STORAGE_KEY) || "";
@@ -23,8 +26,29 @@ export function saveToken(token) {
 export function clearToken() {
   try {
     localStorage.removeItem(TOKEN_STORAGE_KEY);
+    localStorage.removeItem(USER_STORAGE_KEY);
   } catch (err) {
     console.error("Failed to clear the sign-in token:", err);
+  }
+}
+
+// Returns the saved account, but only while a token is saved alongside it.
+export function getStoredUser() {
+  if (!getStoredToken()) return null;
+  try {
+    const user = JSON.parse(localStorage.getItem(USER_STORAGE_KEY) || "null");
+    return user && typeof user === "object" && user._id ? user : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveStoredUser(user) {
+  if (!user || !getStoredToken()) return;
+  try {
+    localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
+  } catch {
+    // Storage full or blocked: a reload then waits for the server, as before.
   }
 }
 

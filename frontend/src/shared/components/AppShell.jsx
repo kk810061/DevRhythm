@@ -12,6 +12,7 @@ export function AppShell({ navigation, activePage, onNavigate, children }) {
   const {
     profile,
     user,
+    isSessionLoading,
     openAuthPage,
   } = useAppContext();
   const { isDark, toggleTheme } = useTheme();
@@ -89,6 +90,9 @@ export function AppShell({ navigation, activePage, onNavigate, children }) {
                 <img src={profileImage} alt="" />
               </span>
             </button>
+          ) : isSessionLoading ? (
+            // Still checking a saved sign-in: hold the avatar's place rather than offer to sign in.
+            <span className="nav-profile-button nav-profile-pending" aria-hidden="true" />
           ) : (
             <FlowButton text="Sign In / Register" icon={UserRound} onClick={openAuthPage} className="nav-auth-flow" />
           )}

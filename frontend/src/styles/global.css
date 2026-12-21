@@ -2301,6 +2301,8 @@ body {
 .site-nav-auth .nav-profile-button .avatar { width: 32px; height: 32px; box-shadow: 0 0 0 2px transparent; transition: box-shadow .18s ease; }
 .site-nav-auth .nav-profile-button:hover .avatar,
 .site-nav-auth .nav-profile-button[aria-current="page"] .avatar { box-shadow: 0 0 0 2px var(--c-ffffff), 0 0 0 3.5px var(--c-70706d); }
+.site-nav-auth .nav-profile-pending { cursor: default; }
+.site-nav-auth .nav-profile-pending::before { content: ""; width: 32px; height: 32px; border-radius: 50%; background: currentColor; opacity: .12; }
 
 @media (max-width: 1050px) {
   .site-pill-nav { order: 3; width: 100%; flex: 1 0 100%; padding-bottom: 10px; }

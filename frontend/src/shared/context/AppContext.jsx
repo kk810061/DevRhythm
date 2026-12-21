@@ -8,7 +8,13 @@ import {
   registerUser,
   updateProfileRemote,
 } from "../services/authService.js";
-import { clearLegacyBrowserData, getStoredToken, onConnectionIssue } from "../services/apiClient.js";
+import {
+  clearLegacyBrowserData,
+  getStoredToken,
+  getStoredUser,
+  onConnectionIssue,
+  saveStoredUser,
+} from "../services/apiClient.js";
 import {
   addCalendarEventRemote,
   fetchGrowthLogs,
@@ -232,8 +238,11 @@ export function AppProvider({ children }) {
     return () => window.removeEventListener("popstate", handlePopState);
   }, []);
 
-  const [user, setUser] = useState(null);
-  const [isSessionLoading, setIsSessionLoading] = useState(() => Boolean(getStoredToken()));
+  // A reload starts from the account saved at the last sign-in, so the page looks signed in
+  // straight away; restoreSession then replaces it with the server's copy, or signs out.
+  const [savedUser] = useState(() => getStoredUser());
+  const [user, setUser] = useState(savedUser);
+  const [isSessionLoading, setIsSessionLoading] = useState(() => Boolean(getStoredToken()) && !savedUser);
   const [connection, setConnection] = useState({ api: "checking", database: null });
   const [actionError, setActionError] = useState("");
   const syncAllPlatformsRef = useRef(null);
@@ -244,14 +253,16 @@ export function AppProvider({ children }) {
   };
   const closeAuthPage = () => setActivePage(authReturnPage);
 
-  const [profile, setProfile] = useState(EMPTY_PROFILE);
-  const [isConnectingPlatforms, setIsConnectingPlatforms] = useState(false);
-  const [growthStats, setGrowthStats] = useState(EMPTY_GROWTH_STATS);
+  const [profile, setProfile] = useState(() => profileFromUser(savedUser));
+  const [isConnectingPlatforms, setIsConnectingPlatforms] = useState(() => readConnectPlatformsPending(savedUser?._id));
+  const [growthStats, setGrowthStats] = useState(() => ({ ...EMPTY_GROWTH_STATS, ...(savedUser?.growth || {}) }));
   const [contests, setContests] = useState([]);
   const [contestsError, setContestsError] = useState("");
   const [isContestsLoading, setIsContestsLoading] = useState(true);
-  const [customEvents, setCustomEvents] = useState([]);
-  const [reminderIds, setReminderIds] = useState([]);
+  const [customEvents, setCustomEvents] = useState(() =>
+    Array.isArray(savedUser?.calendar?.events) ? savedUser.calendar.events : []);
+  const [reminderIds, setReminderIds] = useState(() =>
+    Array.isArray(savedUser?.calendar?.reminderIds) ? savedUser.calendar.reminderIds : []);
   // Today's problem on each platform that publishes one: { data, error, loading } per platform id.
   const [dailyChallenges, setDailyChallenges] = useState({
     leetcode: { data: null, error: "", loading: true },
@@ -349,6 +360,7 @@ export function AppProvider({ children }) {
 
   // Puts a signed-in user's server data into state, then fetches everything that depends on it.
   const startUserSession = (sessionUser) => {
+    saveStoredUser(sessionUser);
     setUser(sessionUser);
     setProfile(profileFromUser(sessionUser));
     setIsConnectingPlatforms(readConnectPlatformsPending(sessionUser._id));
@@ -375,11 +387,15 @@ export function AppProvider({ children }) {
       setIsSessionLoading(false);
       return;
     }
-    setIsSessionLoading(true);
+    // With a saved account already on screen there is nothing to wait for.
+    setIsSessionLoading(!getStoredUser());
     const result = await checkSession();
     if (result.user) {
       startUserSession(result.user);
-    } else if (result.error) {
+    } else if (!result.error) {
+      // The server rejected the token (expired or account gone): checkSession cleared it.
+      resetUserState();
+    } else {
       setActionError(`Could not restore your session: ${result.error.message}`);
     }
     setIsSessionLoading(false);
@@ -465,14 +481,15 @@ export function AppProvider({ children }) {
   const updateProfile = (updated) => runAction(async () => {
     requireUser();
     const next = { ...profile, ...updated };
-    const savedUser = await updateProfileRemote(next);
-    setUser(savedUser);
-    setProfile(profileFromUser(savedUser));
-    const handles = updated.platformHandles || savedUser?.platformHandles;
+    const updatedUser = await updateProfileRemote(next);
+    saveStoredUser(updatedUser);
+    setUser(updatedUser);
+    setProfile(profileFromUser(updatedUser));
+    const handles = updated.platformHandles || updatedUser?.platformHandles;
     if (handles && Object.values(handles).some(Boolean)) {
       syncAllPlatformsRef.current?.(handles)?.catch(() => {});
     }
-    return savedUser;
+    return updatedUser;
   }, { rethrow: true });
 
   const setDailyGoal = (goal) => runAction(async () => {
