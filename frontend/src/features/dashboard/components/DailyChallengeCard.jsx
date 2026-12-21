@@ -16,8 +16,6 @@ export function DailyChallengeCard({ challenges, onRetry }) {
   const active = SOURCES[index];
   const activeId = active.id;
   const platform = PLATFORMS.find((p) => p.id === activeId);
-  const state = challenges?.[activeId] || {};
-  const challenge = state.data;
   const step = (delta) => setIndex((i) => (i + delta + SOURCES.length) % SOURCES.length);
 
   return (
@@ -46,8 +44,27 @@ export function DailyChallengeCard({ challenges, onRetry }) {
         <ChevronRight size={14} aria-hidden="true" />
       </button>
 
+      {/* Every platform's problem sits in the same grid cell and only the chosen one shows, so the
+          card is always as tall as the tallest problem and switching never resizes it. */}
       <div className="challenge-body">
+        {SOURCES.map((source) => (
+          <ChallengeSlide
+            key={source.id}
+            source={source}
+            state={challenges?.[source.id] || {}}
+            isActive={source.id === activeId}
+            onRetry={onRetry}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
 
+function ChallengeSlide({ source, state, isActive, onRetry }) {
+  const challenge = state.data;
+  return (
+    <div className={`challenge-slide${isActive ? " is-active" : ""}`} aria-hidden={isActive ? undefined : "true"} inert={isActive ? undefined : ""}>
       {challenge ? (
         <>
           <div className="challenge-title">{challenge.title}</div>
@@ -72,20 +89,19 @@ export function DailyChallengeCard({ challenges, onRetry }) {
           </div>
         </>
       ) : (
-        <div className="challenge-title" role="status" style={{ fontSize: 13, fontWeight: 500 }}>
-          {state.loading !== false ? `Loading ${active.empty}…` : (
+        <div className="challenge-title" role={isActive ? "status" : undefined} style={{ fontSize: 13, fontWeight: 500 }}>
+          {state.loading !== false ? `Loading ${source.empty}…` : (
             <>
               <span style={{ display: "block", marginBottom: 8 }}>
-                Couldn't load {active.empty}{state.error ? `: ${state.error}` : "."}
+                Couldn't load {source.empty}{state.error ? `: ${state.error}` : "."}
               </span>
-              <button type="button" className="challenge-btn-link" onClick={() => onRetry(activeId)}>
+              <button type="button" className="challenge-btn-link" onClick={() => onRetry(source.id)}>
                 Try again
               </button>
             </>
           )}
         </div>
       )}
-      </div>
     </div>
   );
 }

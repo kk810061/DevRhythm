@@ -1006,11 +1006,19 @@
 }
 
 .challenge-body {
-  display: flex;
+  display: grid;
   flex: 1;
-  flex-direction: column;
   padding-inline: 26px;
 }
+
+.challenge-slide {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  visibility: hidden;
+}
+.challenge-slide.is-active { visibility: visible; }
 
 .challenge-nav-btn {
   position: absolute;
