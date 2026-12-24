@@ -1,11 +1,11 @@
 import { Flame } from "lucide-react";
 import { useState } from "react";
+import { dayText, plural } from "../utils/practiceText.js";
 
 const SHORT_DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
 const LONG_DATE = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short" });
 const RANGE_DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
 const parse = (key) => new Date(`${key}T00:00:00`);
-const plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
 
 function rangeText({ start, end }) {
   if (start === end) return RANGE_DATE.format(parse(start));
@@ -16,9 +16,13 @@ function rangeText({ start, end }) {
   return `${first} – ${RANGE_DATE.format(b)}`;
 }
 
-/** Current run of days with a problem solved on any platform, the best run, and the last 14 days. */
-export function PracticeStreakCard({ streak }) {
-  const { current, best, recent } = streak;
+/**
+ * Current run of days with a submission on any coding platform, the best run, and the last
+ * 14 days. `dayOn(dateKey)` returns that day's { submissions, solved, solvedUnknown }.
+ */
+export function PracticeStreakCard({ streak, dayOn }) {
+  const { current, best } = streak;
+  const recent = streak.recent.map((date) => ({ date, ...dayOn(date) }));
   const [focused, setFocused] = useState(null);
   const tip = focused != null ? recent[focused] : null;
 
@@ -38,13 +42,13 @@ export function PracticeStreakCard({ streak }) {
         </div>
 
         <div className="streak-days">
-          <ol className="streak-strip" aria-label="Problems solved on each of the last 14 days" onMouseLeave={() => setFocused(null)}>
+          <ol className="streak-strip" aria-label="Practice on each of the last 14 days" onMouseLeave={() => setFocused(null)}>
             {recent.map((d, i) => (
               <li
                 key={d.date}
                 tabIndex={0}
-                className={`${d.solved > 0 ? "is-active" : ""}${focused === i ? " is-focused" : ""}`}
-                aria-label={`${LONG_DATE.format(parse(d.date))}: ${plural(d.solved, "problem")} solved`}
+                className={`${d.submissions > 0 ? "is-active" : ""}${focused === i ? " is-focused" : ""}`}
+                aria-label={`${LONG_DATE.format(parse(d.date))}: ${dayText(d)}`}
                 onMouseEnter={() => setFocused(i)}
                 onFocus={() => setFocused(i)}
                 onBlur={() => setFocused(null)}
@@ -54,7 +58,7 @@ export function PracticeStreakCard({ streak }) {
           {tip && (
             <div className="streak-tip" role="tooltip" style={{ "--i": focused, "--n": recent.length }}>
               <span className="streak-tip-date">{LONG_DATE.format(parse(tip.date))}</span>
-              <strong>{tip.solved > 0 ? `${plural(tip.solved, "problem")} solved` : "Nothing solved"}</strong>
+              <strong>{dayText(tip)}</strong>
             </div>
           )}
           <div className="streak-strip-axis" aria-hidden="true">

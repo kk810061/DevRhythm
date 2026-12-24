@@ -13,6 +13,7 @@ import GridScan from "../../components/ui/GridScan.jsx";
 import { PracticeStreakCard } from "./components/PracticeStreakCard.jsx";
 import { DailyChallengeCard } from "./components/DailyChallengeCard.jsx";
 import { computePracticeStreak } from "./utils/practiceStreak.js";
+import { dayText, plural, solvedValue, sumDays } from "./utils/practiceText.js";
 import { CompetitiveStandingCard } from "./components/CompetitiveStandingCard.jsx";
 import { PlatformDeckSection } from "./components/PlatformDeckSection.jsx";
 import { useTheme } from "../../shared/theme/theme.js";
@@ -30,6 +31,8 @@ const SKYLINE_PALETTE = {
 const SKYLINE_PLATFORMS = Object.fromEntries(
   PLATFORMS.map((p) => [p.id, { name: p.name, logo: platformLogo(p, true) }]),
 );
+
+const NO_PRACTICE = { count: 0, submissions: 0, solved: 0, solvedUnknown: [], platforms: {} };
 
 /** The masthead's animated grid. It reads the theme itself, so a theme switch re-renders only this,
  *  not the whole dashboard. */
@@ -118,11 +121,13 @@ export function DashboardPage() {
   // server, plus activity logged in DevRhythm for platforms whose data isn't loaded.
   const activityMap = useMemo(() => {
     const map = new Map();
-    const add = (date, count, problemCount, platforms) => {
+    const add = ({ date, count, submissions, solved, solvedUnknown = [], platforms }) => {
       const key = String(date).slice(0, 10);
-      const existing = map.get(key) || { count: 0, problemCount: 0, platforms: {} };
+      const existing = map.get(key) || { ...NO_PRACTICE, platforms: {} };
       existing.count += count;
-      existing.problemCount += problemCount;
+      existing.submissions += submissions;
+      existing.solved += solved;
+      existing.solvedUnknown = [...existing.solvedUnknown, ...solvedUnknown];
       for (const [id, n] of Object.entries(platforms || {})) {
         if (Number(n) > 0) existing.platforms[id] = (existing.platforms[id] || 0) + Number(n);
       }
@@ -130,7 +135,14 @@ export function DashboardPage() {
     };
 
     for (const day of growthStats.platformActivity || []) {
-      add(day.date, Number(day.count) || 0, Number(day.problemCount) || 0, day.platforms);
+      add({
+        date: day.date,
+        count: Number(day.count) || 0,
+        submissions: Number(day.submissions) || 0,
+        solved: Number(day.problemCount) || 0,
+        solvedUnknown: day.solvedUnknown,
+        platforms: day.platforms,
+      });
     }
 
     // Activity logged in DevRhythm (e.g. marking the daily challenge solved) counts only for
@@ -150,7 +162,8 @@ export function DashboardPage() {
       const id = platformId(ev.platform);
       if (loaded.has(id)) continue;
       const solved = Number(ev.problemsSolved) || 1;
-      add(ev.date, solved, id === "github" ? 0 : solved, { [id]: solved });
+      const practice = id === "github" ? 0 : solved;
+      add({ date: ev.date, count: solved, submissions: practice, solved: practice, platforms: { [id]: solved } });
     }
 
     return map;
@@ -174,35 +187,34 @@ export function DashboardPage() {
       const d = new Date(today);
       d.setDate(d.getDate() - i);
       const key = formatDateKey(d);
-      const row = activityMap.get(key) ?? { count: 0, problemCount: 0 };
+      const { submissions, solved, solvedUnknown } = activityMap.get(key) ?? NO_PRACTICE;
       const dayName = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getDay()];
       list.push({
         date: key,
         displayDate: key.slice(5),
         dayName,
-        problems: row.problemCount,
-        activity: row.count,
+        submissions,
+        solved,
+        solvedUnknown,
       });
     }
     return list;
   }, [timeRange, today, activityMap]);
 
-  const rangeTotalProblems = useMemo(() => {
-    return trendDays.reduce((sum, day) => sum + day.problems, 0);
-  }, [trendDays]);
+  const rangeTotals = useMemo(() => sumDays(trendDays), [trendDays]);
 
   const rangeActiveDays = useMemo(() => {
     // GitHub-only days don't count as practice.
-    return trendDays.filter((day) => day.problems > 0).length;
+    return trendDays.filter((day) => day.submissions > 0).length;
   }, [trendDays]);
 
-  const rangeVelocity = rangeTotalProblems > 0 ? (rangeTotalProblems / timeRange).toFixed(1) : "0.0";
+  const rangeVelocity = (rangeTotals.submissions / timeRange).toFixed(1);
   const consistencyPercent = Math.round((rangeActiveDays / timeRange) * 100);
 
   const peakDay = useMemo(() => {
-    let peak = { dayName: "—", problems: 0 };
+    let peak = { dayName: "—", submissions: 0 };
     trendDays.forEach((d) => {
-      if (d.problems > peak.problems) {
+      if (d.submissions > peak.submissions) {
         peak = d;
       }
     });
@@ -230,9 +242,9 @@ export function DashboardPage() {
   const innerWidth = chartWidth - paddingX * 2;
   const innerHeight = chartHeight - paddingY * 2;
 
-  const maxProblemsInTrend = Math.max(
+  const maxSubmissionsInTrend = Math.max(
     4,
-    ...trendDays.map((d) => d.problems)
+    ...trendDays.map((d) => d.submissions)
   );
 
   const chartPoints = useMemo(() => {
@@ -242,10 +254,10 @@ export function DashboardPage() {
       const y =
         paddingY +
         innerHeight -
-        (day.problems / maxProblemsInTrend) * innerHeight;
+        (day.submissions / maxSubmissionsInTrend) * innerHeight;
       return { ...day, x, y };
     });
-  }, [trendDays, innerWidth, innerHeight, maxProblemsInTrend]);
+  }, [trendDays, innerWidth, innerHeight, maxSubmissionsInTrend]);
 
   const chartLinePath = useMemo(() => {
     if (!chartPoints.length) return "";
@@ -271,16 +283,9 @@ export function DashboardPage() {
         ? "Your LeetCode heatmap is private, so LeetCode activity can't be counted. Make it public in LeetCode's privacy settings to include it."
         : null;
 
-  // Streaks come from problems solved on any platform (GitHub excluded), not just logged activity.
+  // Streaks come from submissions on any coding platform (GitHub excluded), not just logged activity.
   const practiceStreak = useMemo(
-    () =>
-      computePracticeStreak((key) => activityMap.get(key)?.problemCount || 0, today, {
-        // Submissions on coding platforms; GitHub contributions aren't submissions.
-        submissionsOn: (key) => {
-          const day = activityMap.get(key);
-          return day ? Math.max(0, day.count - (day.platforms?.github || 0)) : 0;
-        },
-      }),
+    () => computePracticeStreak((key) => activityMap.get(key)?.submissions || 0, today),
     [activityMap, today],
   );
 
@@ -341,7 +346,7 @@ export function DashboardPage() {
               <small>/day</small>
             </div>
             <div className="dashboard-metric-sub">
-              {rangeTotalProblems} solved across last {timeRange} days
+              {plural(rangeTotals.submissions, "submission")} in the last {timeRange} days
             </div>
           </article>
 
@@ -396,15 +401,15 @@ export function DashboardPage() {
           <div className="dashboard-chart-box">
             <div className="dashboard-chart-summary">
               <div className="chart-stat-item">
-                <span className="chart-stat-label">TOTAL SOLVED</span>
+                <span className="chart-stat-label">SUBMISSIONS</span>
                 <span className="chart-stat-val">
-                  {rangeTotalProblems} <small>problems</small>
+                  {rangeTotals.submissions} <small>right or wrong</small>
                 </span>
               </div>
               <div className="chart-stat-item">
-                <span className="chart-stat-label">DAILY CADENCE</span>
+                <span className="chart-stat-label">SOLVED</span>
                 <span className="chart-stat-val">
-                  {rangeVelocity} <small>/day</small>
+                  {solvedValue(rangeTotals)} <small>problems</small>
                 </span>
               </div>
               <div className="chart-stat-item">
@@ -414,15 +419,15 @@ export function DashboardPage() {
                 </span>
               </div>
               <div className="chart-stat-item">
-                <span className="chart-stat-label">PEAK PERFORMANCE</span>
+                <span className="chart-stat-label">BUSIEST DAY</span>
                 <span className="chart-stat-val">
-                  {peakDay.problems} <small>solved ({peakDay.dayName})</small>
+                  {peakDay.submissions} <small>submitted ({peakDay.dayName})</small>
                 </span>
               </div>
             </div>
 
             <div className="dashboard-svg-wrap">
-              <svg viewBox={`0 0 ${chartWidth} ${chartHeight}`} role="img" aria-label="Practice velocity line chart">
+              <svg viewBox={`0 0 ${chartWidth} ${chartHeight}`} role="img" aria-label={`Submissions per day over the last ${timeRange} days`}>
                 <defs>
                   <linearGradient id="velocity-gradient" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" style={{ stopColor: "var(--chart-ink)" }} stopOpacity="0.18" />
@@ -457,7 +462,7 @@ export function DashboardPage() {
                       onMouseEnter={() => setHoveredPoint(point)}
                       onMouseLeave={() => setHoveredPoint(null)}
                     >
-                      <circle cx={point.x} cy={point.y} r={point.problems > 0 ? 3.8 : 2.5} />
+                      <circle cx={point.x} cy={point.y} r={point.submissions > 0 ? 3.8 : 2.5} />
                       {showLabel && (
                         <text
                           x={point.x}
@@ -476,22 +481,20 @@ export function DashboardPage() {
               {hoveredPoint && (
                 <div
                   className="chart-hover-card"
-                  data-align={
-                    hoveredPoint.x < chartWidth * 0.18 ? "start" : hoveredPoint.x > chartWidth * 0.82 ? "end" : undefined
-                  }
                   style={{
-                    left: `${(hoveredPoint.x / chartWidth) * 100}%`,
+                    "--x": `${(hoveredPoint.x / chartWidth) * 100}%`,
                     top: `${(hoveredPoint.y / chartHeight) * 100}%`,
                   }}
                 >
-                  <strong>{hoveredPoint.date}</strong> ({hoveredPoint.dayName}): {hoveredPoint.problems} problems
+                  <span><strong>{hoveredPoint.date}</strong> ({hoveredPoint.dayName})</span>
+                  <span>{dayText(hoveredPoint)}</span>
                 </div>
               )}
             </div>
           </div>
 
           <div className="dashboard-focus-station">
-            <PracticeStreakCard streak={practiceStreak} />
+            <PracticeStreakCard streak={practiceStreak} dayOn={(key) => activityMap.get(key) ?? NO_PRACTICE} />
 
             <DailyChallengeCard challenges={dailyChallenges} onRetry={refreshDailyChallenge} />
           </div>

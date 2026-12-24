@@ -40,7 +40,7 @@ export async function fetchPlatformDetails(platform, handle, { force = false } =
   }
 }
 
-// Cumulative calendar across every connected platform: [{ date, count, problemCount, platforms }].
+// Cumulative calendar across every connected platform: [{ date, count, submissions, problemCount, platforms, solvedUnknown? }].
 export async function fetchCombinedActivity(handles = {}, { force = false } = {}) {
   const params = new URLSearchParams();
   const map = {

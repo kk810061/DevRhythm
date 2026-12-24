@@ -7,6 +7,7 @@ import { isValidHandle as isValidCodeChef } from "./codechefService.js";
 import { isValidHandle as isValidGfg, getGfgProfile } from "./gfgService.js";
 import { isValidHandle as isValidGitHub } from "./githubService.js";
 import { gitHubRateLimitMessage, githubApiHeaders, isGitHubRateLimited } from "./githubApi.js";
+import { practiceDays } from "../utils/practiceDays.js";
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const cache = new Map();
@@ -309,10 +310,11 @@ export async function getLeetCodeDetails(handle, { forceRefresh = false } = {}) 
       }
       const calendar = calendarFromMap(calendarMap);
 
-      // Problems solved per day, for practice stats. The calendar counts every submission,
-      // retries included. LeetCode publishes only the latest 20 accepted submissions, so the
-      // days those cover use distinct accepted problems; earlier days keep submission counts.
+      // Different problems solved per day. The calendar counts every submission, retries
+      // included, and LeetCode publishes only the latest 20 accepted ones, so what was solved
+      // on earlier days isn't known.
       let solvedCalendar = calendar;
+      let solvedExactFrom = null;
       if (calendarSource === "submissions") {
         const recentAc = (json.data?.recentAcSubmissionList || []).filter((s) => s?.timestamp);
         const solvedByDay = new Map();
@@ -326,10 +328,13 @@ export async function getLeetCodeDetails(handle, { forceRefresh = false } = {}) 
         const oldest = recentAc.reduce((min, s) => Math.min(min, Number(s.timestamp)), Infinity);
         const oldestDay = Number.isFinite(oldest) ? toIsoDate(new Date(oldest * 1000)) : null;
         const complete = recentAc.length < 20;
-        const exact = (date) => oldestDay && (complete ? date >= oldestDay : date > oldestDay);
-        solvedCalendar = calendar
-          .map(({ date, count }) => ({ date, count: exact(date) ? solvedByDay.get(date)?.size || 0 : count }))
-          .filter((d) => d.count > 0);
+        solvedCalendar = calendarFromMap(new Map([...solvedByDay].map(([date, slugs]) => [date, slugs.size])));
+        // The oldest day is exact too when the list accounts for every submission made on it.
+        if (oldestDay) {
+          const onOldestDay = recentAc.filter((s) => toIsoDate(new Date(Number(s.timestamp) * 1000)) === oldestDay).length;
+          const coversOldestDay = complete || onOldestDay === calendarMap.get(oldestDay);
+          solvedExactFrom = coversOldestDay ? oldestDay : toIsoDate(new Date(Date.parse(`${oldestDay}T00:00:00Z`) + 86400000));
+        }
       }
 
       const acceptedSubs = ac.all?.submissions || 0;
@@ -419,6 +424,8 @@ export async function getLeetCodeDetails(handle, { forceRefresh = false } = {}) 
         ratingHistory: history,
         calendar,
         solvedCalendar,
+        // From this day on `solvedCalendar` is complete; before it, it is a minimum.
+        solvedExactFrom,
         // "submissions" full yearly heatmap, "recent" heatmap is private so only recent
         // accepted problems are known, "hidden" heatmap is private and nothing is public.
         calendarSource,
@@ -1520,7 +1527,7 @@ export async function getGitHubDetails(handle, { forceRefresh = false } = {}) {
 
 /* --------------------------- Combined activity --------------------------- */
 
-const DETAIL_LOADERS = {
+export const DETAIL_LOADERS = {
   leetcode: getLeetCodeDetails,
   codeforces: getCodeforcesDetails,
   codechef: getCodeChefDetails,
@@ -1528,21 +1535,15 @@ const DETAIL_LOADERS = {
   github: getGitHubDetails,
 };
 
-// Which daily series counts as problem-solving practice for each platform.
-// GitHub contributions count as activity but not as problems.
-function practiceCalendar(platform, details) {
-  if (platform === "github") return [];
-  if (platform === "codeforces" || platform === "leetcode") return details.solvedCalendar || details.calendar || [];
-  if (platform === "codechef" && details.calendarSource === "contests") return [];
-  return details.calendar || [];
-}
-
 /**
  * Sums every connected platform's full calendar into one cumulative calendar.
  * `handles` maps platform id -> handle. Each day carries:
  *   count        all activity (submissions, solved problems, contributions)
- *   problemCount problem-solving practice only (no GitHub, no CodeChef contest-day fallback)
+ *   submissions  problem-solving attempts only (no GitHub, no CodeChef contest-day fallback)
+ *   problemCount different problems known to be solved
  *   platforms    per-platform breakdown of `count`
+ *   solvedUnknown  platforms that don't show everything solved that day, which makes
+ *                  `problemCount` a minimum; left out when there are none
  */
 export async function getCombinedActivity(handles = {}, { forceRefresh = false } = {}) {
   const entries = Object.entries(DETAIL_LOADERS).filter(([platform]) => (handles[platform] || "").trim());
@@ -1558,7 +1559,7 @@ export async function getCombinedActivity(handles = {}, { forceRefresh = false }
 
   const days = new Map();
   const dayFor = (date) => {
-    if (!days.has(date)) days.set(date, { date, count: 0, problemCount: 0, platforms: {} });
+    if (!days.has(date)) days.set(date, { date, count: 0, submissions: 0, problemCount: 0, platforms: {} });
     return days.get(date);
   };
 
@@ -1580,8 +1581,11 @@ export async function getCombinedActivity(handles = {}, { forceRefresh = false }
       day.count += count;
       day.platforms[platform] = (day.platforms[platform] || 0) + count;
     }
-    for (const { date, count } of practiceCalendar(platform, details)) {
-      if (count) dayFor(date).problemCount += count;
+    for (const { date, submissions, solved, exact } of practiceDays(platform, details)) {
+      const day = dayFor(date);
+      day.submissions += submissions;
+      day.problemCount += solved;
+      if (!exact) (day.solvedUnknown ||= []).push(platform);
     }
   }
 
@@ -1591,6 +1595,7 @@ export async function getCombinedActivity(handles = {}, { forceRefresh = false }
     calendar,
     totals: {
       activity: calendar.reduce((s, d) => s + d.count, 0),
+      submissions: calendar.reduce((s, d) => s + d.submissions, 0),
       problems: calendar.reduce((s, d) => s + d.problemCount, 0),
       activeDays: calendar.length,
     },

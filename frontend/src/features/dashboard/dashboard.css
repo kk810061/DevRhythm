@@ -599,10 +599,15 @@
   fill: var(--c-70706b);
 }
 
+/* Shifted left by the same share of its width as the point is across the chart, so it never
+   leaves the chart on either side. */
 .chart-hover-card {
   position: absolute;
   z-index: 2;
-  transform: translate(-50%, calc(-100% - 12px));
+  left: var(--x);
+  display: grid;
+  gap: 2px;
+  transform: translate(calc(-1 * var(--x)), calc(-100% - 12px));
   white-space: nowrap;
   padding: 6px 10px;
   border-radius: 6px;
@@ -613,10 +618,6 @@
   pointer-events: none;
   box-shadow: 0 4px 12px var(--sh-000000-a150);
 }
-
-/* Near the chart edges the card hangs off the point's side so it stays inside the panel. */
-.chart-hover-card[data-align="start"] { transform: translate(-14px, calc(-100% - 12px)); }
-.chart-hover-card[data-align="end"] { transform: translate(calc(-100% + 14px), calc(-100% - 12px)); }
 
 /* Today's Focus & Daily Challenge Station */
 .dashboard-focus-station {
