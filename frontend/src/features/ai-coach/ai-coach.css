@@ -1,0 +1,440 @@
+/* One element is both the logo and the card: opening grows it from the corner and swaps what it
+   shows. The card is laid out at full size from the start, so its text never reflows on the way.
+   It sits inside the main area, below the site header and any dialog a page opens. */
+.ai-coach {
+  --gap: 20px;
+  --logo: 54px;
+  --card-width: min(760px, calc(100vw - 2 * var(--gap)));
+  /* 145px keeps the site header in view above the card in a short window. */
+  --card-height: min(520px, calc(100dvh - var(--gap) - 145px));
+  --grow: 0.5s cubic-bezier(0.32, 0.72, 0, 1);
+  --shrink: 0.4s cubic-bezier(0.32, 0.72, 0, 1);
+
+  position: fixed;
+  right: var(--gap);
+  bottom: var(--gap);
+  z-index: 60;
+  box-sizing: border-box;
+  width: var(--logo);
+  height: var(--logo);
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: 17px;
+  background-color: #171717;
+  box-shadow: var(--shadow-md);
+  transition:
+    width var(--shrink),
+    height var(--shrink),
+    background-color 0.18s ease 0.16s,
+    border-color 0.2s ease,
+    transform 0.16s ease;
+}
+
+:root[data-theme="dark"] .ai-coach { background-color: #d9f99d; }
+
+.ai-coach.is-open,
+:root[data-theme="dark"] .ai-coach.is-open {
+  width: var(--card-width);
+  height: var(--card-height);
+  border-color: var(--line);
+  background-color: var(--surface-card);
+  box-shadow: var(--shadow-lg);
+  transition:
+    width var(--grow),
+    height var(--grow),
+    background-color 0.16s ease,
+    border-color 0.2s ease 0.1s,
+    transform 0.16s ease;
+}
+
+.ai-coach:not(.is-open):hover { transform: translateY(-2px); }
+.ai-coach:not(.is-open):active { transform: scale(0.95); }
+
+/* The logo's own focus ring would be cut off at the element's edge. */
+.ai-coach:has(.ai-logo:focus-visible) {
+  outline: 3px solid var(--ink-strong);
+  outline-offset: 3px;
+}
+
+.ai-logo,
+.ai-card {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+}
+
+.ai-logo {
+  display: grid;
+  place-items: center;
+  width: calc(var(--logo) - 2px);
+  height: calc(var(--logo) - 2px);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #d9f99d;
+  cursor: pointer;
+  transition: opacity 0.18s ease 0.2s, transform 0.24s ease 0.16s;
+}
+
+:root[data-theme="dark"] .ai-logo { color: #171717; }
+.ai-logo:focus-visible { outline: none; }
+
+/* `visibility` takes the hidden one of the two out of reach of clicks, Tab and screen readers. */
+.ai-coach.is-open .ai-logo {
+  visibility: hidden;
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity 0.1s ease, transform 0.16s ease, visibility 0s linear 0.16s;
+}
+
+.ai-card {
+  display: flex;
+  visibility: hidden;
+  flex-direction: column;
+  width: calc(var(--card-width) - 2px);
+  height: calc(var(--card-height) - 2px);
+  opacity: 0;
+  transition: opacity 0.12s ease, visibility 0s linear 0.12s;
+}
+
+.ai-coach.is-open .ai-card {
+  visibility: visible;
+  opacity: 1;
+  transition: opacity 0.24s ease 0.14s;
+}
+
+.ai-card:focus { outline: none; }
+
+.ai-card-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 10px 10px 20px;
+  border-bottom: 1px solid var(--line-subtle);
+}
+
+.ai-card-head h2 {
+  flex: 1;
+  margin: 0;
+  color: var(--ink-strong);
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.ai-card-button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+
+.ai-card-button:hover {
+  background: var(--surface-sunken);
+  color: var(--ink-strong);
+}
+
+/* What's inside lays itself out by the card's width, not the screen's. */
+.ai-card-body {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+  container-type: inline-size;
+}
+
+.ai-card .empty-state-wrapper,
+.ai-card .error-state-container {
+  align-self: center;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.ai-card-body > .ai-skeleton { padding: 6px 20px 20px; }
+
+.ai-sections { align-self: start; }
+.ai-section { border-bottom: 1px solid var(--line-subtle); }
+
+/* Stays in view while its section scrolls, so it can be closed from anywhere in it. */
+.ai-section-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0;
+  background: var(--surface-card);
+}
+
+.ai-section-head button {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 14px 20px;
+  border: 0;
+  background: none;
+  color: var(--ink-muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.16s ease;
+}
+
+.ai-section-head button:hover { background: var(--surface-sunken); }
+
+.ai-section-head button:focus-visible {
+  outline: 2px solid var(--ink-strong);
+  outline-offset: -4px;
+  border-radius: 10px;
+}
+
+.ai-section-head svg { flex: none; }
+
+.ai-section-title {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink-strong);
+  font-size: 15px;
+  font-weight: 620;
+  letter-spacing: -0.015em;
+}
+
+.ai-section-hint {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink-muted);
+  font-size: 12.5px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.ai-section-chevron { transition: transform 0.32s cubic-bezier(0.32, 0.72, 0, 1); }
+.ai-section.is-open .ai-section-chevron { transform: rotate(180deg); }
+
+/* A row going from 0fr to 1fr animates to the content's own height. */
+.ai-section-panel {
+  display: grid;
+  visibility: hidden;
+  grid-template-rows: 0fr;
+  grid-template-columns: minmax(0, 1fr);
+  opacity: 0;
+  transition:
+    grid-template-rows 0.32s cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 0.16s ease,
+    visibility 0s linear 0.32s;
+}
+
+.ai-section.is-open .ai-section-panel {
+  visibility: visible;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows 0.32s cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 0.24s ease 0.08s;
+}
+
+.ai-section-clip {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ai-section-body { padding: 6px 20px 20px; }
+
+/* Room to scroll the end of a page clear of the logo. */
+.main-area > .page-content { padding-bottom: 96px; }
+
+.ai-week-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.ai-meta {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 12.5px;
+}
+
+.ai-notice {
+  display: block;
+  margin-top: 4px;
+  color: var(--ink-body);
+}
+
+.ai-insight,
+.ai-week .ai-skeleton {
+  margin-bottom: 24px;
+}
+
+.ai-insight {
+  transition: opacity 0.2s ease;
+}
+
+.ai-insight.is-stale {
+  opacity: 0.5;
+}
+
+.ai-headline {
+  max-width: 24em;
+  margin: 0;
+  color: var(--ink-strong);
+  font-family: var(--font-heading);
+  font-size: clamp(19px, 4cqi, 27px);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.ai-summary {
+  max-width: 68ch;
+  margin: 12px 0 0;
+  color: var(--ink-body);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.ai-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 16px 20px;
+  margin: 20px 0 12px;
+}
+
+.ai-stats dt {
+  color: var(--ink-muted);
+  font-size: 12.5px;
+}
+
+.ai-stats dd {
+  margin: 2px 0 0;
+  color: var(--ink-strong);
+  font-size: 23px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+}
+
+.ai-stats .ai-stat-note {
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.ai-points {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 10px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ai-point {
+  --kind: #047857;
+  padding: 16px 18px;
+  border-radius: 10px;
+  background: var(--surface-sunken);
+}
+
+.ai-point--watch { --kind: #92400e; }
+.ai-point--next { --kind: #1d4ed8; }
+
+:root[data-theme="dark"] .ai-point { --kind: #34d399; }
+:root[data-theme="dark"] .ai-point--watch { --kind: #fbbf24; }
+:root[data-theme="dark"] .ai-point--next { --kind: #60a5fa; }
+
+.ai-point-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--kind);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ai-point h4 {
+  margin: 8px 0 4px;
+  color: var(--ink-strong);
+  font-size: 15px;
+  font-weight: 620;
+  letter-spacing: -0.015em;
+}
+
+.ai-point p {
+  margin: 0;
+  color: var(--ink-body);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.ai-start {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  margin: 0 0 24px;
+  color: var(--ink-body);
+  font-size: 15px;
+}
+
+.ai-start p {
+  max-width: 68ch;
+  margin: 0;
+}
+
+.ai-error {
+  margin: 0 0 18px;
+  padding: 11px 14px;
+  border: 1px solid color-mix(in srgb, var(--c-dc2626) 35%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--c-dc2626) 7%, transparent);
+  color: var(--c-dc2626);
+  font-size: 13px;
+}
+
+.ai-disclosure {
+  margin: 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--line-subtle);
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+.ai-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.ai-spin {
+  animation: ai-spin 0.9s linear infinite;
+}
+
+@keyframes ai-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-spin { animation: none; }
+  .ai-coach, .ai-coach * { transition: none !important; }
+}
+
+@media (max-width: 640px) {
+  .ai-coach { --gap: 14px; }
+}

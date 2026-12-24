@@ -3,6 +3,7 @@ import {
   CalendarDays,
   LayoutDashboard,
 } from "lucide-react";
+import { AiCoachWidget } from "../features/ai-coach";
 import { CalendarPage } from "../features/calendar";
 import { DashboardPage } from "../features/dashboard";
 import { PlatformsPage } from "../features/platforms";
@@ -69,6 +70,7 @@ function AppContent() {
       <ErrorBoundary onGoHome={() => handleNavigate("overview")}>
         {renderActivePage()}
       </ErrorBoundary>
+      <AiCoachWidget />
     </AppShell>
   );
 }

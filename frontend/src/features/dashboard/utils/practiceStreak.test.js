@@ -16,21 +16,19 @@ describe("computePracticeStreak", () => {
   it("counts a run that includes today", () => {
     const s = computePracticeStreak(from([[0, 2], [1, 1], [2, 3], [4, 1]]), today);
     expect(s.current).toBe(3);
-    expect(s.solvedToday).toBe(true);
+    expect(s.activeToday).toBe(true);
   });
 
   it("keeps a streak alive when only today is still empty", () => {
     const s = computePracticeStreak(from([[1, 1], [2, 1]]), today);
     expect(s.current).toBe(2);
-    expect(s.solvedToday).toBe(false);
+    expect(s.activeToday).toBe(false);
   });
 
   it("reports the best run with its dates and submissions", () => {
-    const solved = from([[2, 1], [10, 1], [11, 2], [12, 1], [13, 1]]);
-    const submissions = from([[2, 3], [10, 4], [11, 5], [12, 1], [13, 2]]);
-    const s = computePracticeStreak(solved, today, { submissionsOn: submissions });
+    const s = computePracticeStreak(from([[2, 3], [10, 4], [11, 5], [12, 1], [13, 2]]), today);
     expect(s.current).toBe(0);
-    expect(s.best).toEqual({ days: 4, start: daysAgo(13), end: daysAgo(10), submissions: 12, solved: 5 });
+    expect(s.best).toEqual({ days: 4, start: daysAgo(13), end: daysAgo(10), submissions: 12 });
   });
 
   it("prefers the most recent run on a tie and handles a run ending today", () => {

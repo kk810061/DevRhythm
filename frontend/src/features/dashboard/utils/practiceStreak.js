@@ -1,6 +1,7 @@
 // Streaks from a per-day practice record.
-// `solvedOn(dateKey)` returns problems solved that day, `submissionsOn(dateKey)` the
-// submissions made that day; `today` is a local Date at midnight.
+// `submissionsOn(dateKey)` returns the submissions made that day; `today` is a local Date at
+// midnight. A day counts with any submission, right or wrong: not every platform shows what
+// was solved, so a streak of solved days would break or heal as platforms drop old data.
 
 export function dateKey(d) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -12,14 +13,14 @@ function shift(today, days) {
   return d;
 }
 
-export function computePracticeStreak(solvedOn, today, { submissionsOn = () => 0, lookbackDays = 365 } = {}) {
+export function computePracticeStreak(submissionsOn, today, { lookbackDays = 365 } = {}) {
   const keyAt = (offset) => dateKey(shift(today, -offset));
-  const active = (offset) => solvedOn(keyAt(offset)) > 0;
+  const active = (offset) => submissionsOn(keyAt(offset)) > 0;
 
   // A streak is still alive if today has nothing yet but yesterday did.
-  const solvedToday = active(0);
+  const activeToday = active(0);
   let current = 0;
-  for (let offset = solvedToday ? 0 : 1; offset <= lookbackDays && active(offset); offset += 1) current += 1;
+  for (let offset = activeToday ? 0 : 1; offset <= lookbackDays && active(offset); offset += 1) current += 1;
 
   // Longest run in the lookback window; on a tie the most recent run wins.
   let best = null;
@@ -39,16 +40,12 @@ export function computePracticeStreak(solvedOn, today, { submissionsOn = () => 0
   let bestStreak = null;
   if (best) {
     let submissions = 0;
-    let solved = 0;
-    for (let offset = best.from; offset >= best.to; offset -= 1) {
-      submissions += submissionsOn(keyAt(offset));
-      solved += solvedOn(keyAt(offset));
-    }
-    bestStreak = { days: best.days, start: keyAt(best.from), end: keyAt(best.to), submissions, solved };
+    for (let offset = best.from; offset >= best.to; offset -= 1) submissions += submissionsOn(keyAt(offset));
+    bestStreak = { days: best.days, start: keyAt(best.from), end: keyAt(best.to), submissions };
   }
 
   const recent = [];
-  for (let offset = 13; offset >= 0; offset -= 1) recent.push({ date: keyAt(offset), solved: solvedOn(keyAt(offset)) });
+  for (let offset = 13; offset >= 0; offset -= 1) recent.push(keyAt(offset));
 
-  return { current, solvedToday, best: bestStreak, recent };
+  return { current, activeToday, best: bestStreak, recent };
 }

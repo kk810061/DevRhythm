@@ -47,11 +47,13 @@ describe("getCombinedActivity", () => {
     // Activity: LC submissions + all CF submissions.
     expect(byDate["2026-12-01"].count).toBe(4 + 2);
     expect(byDate["2026-12-02"].count).toBe(2 + 2);
-    // Practice: LC submissions + CF problems on their first accepted day only.
-    expect(byDate["2026-12-01"].problemCount).toBe(4 + 1);
-    expect(byDate["2026-12-02"].problemCount).toBe(2 + 1);
+    expect(byDate["2026-12-01"].submissions).toBe(4 + 2);
+    // Solved: CF problems on their first accepted day only. LC lists no accepted problems here,
+    // so its submissions aren't called solved and the count is marked as a minimum.
+    expect(byDate["2026-12-01"]).toMatchObject({ problemCount: 1, solvedUnknown: ["leetcode"] });
+    expect(byDate["2026-12-02"]).toMatchObject({ problemCount: 1, solvedUnknown: ["leetcode"] });
     expect(byDate["2026-12-01"].platforms).toEqual({ leetcode: 4, codeforces: 2 });
-    expect(result.totals.problems).toBe(8);
+    expect(result.totals).toMatchObject({ problems: 2, submissions: 10 });
   });
 
   it("keeps other platforms when one fails", async () => {
@@ -66,7 +68,7 @@ describe("getCombinedActivity", () => {
     expect(result.sources.leetcode.success).toBe(false);
     expect(result.sources.codeforces.success).toBe(true);
     expect(result.calendar).toEqual([
-      { date: "2026-12-03", count: 1, problemCount: 1, platforms: { codeforces: 1 } },
+      { date: "2026-12-03", count: 1, submissions: 1, problemCount: 1, platforms: { codeforces: 1 } },
     ]);
   });
   it("falls back to recent accepted problems when the LeetCode heatmap is private", async () => {
@@ -89,7 +91,7 @@ describe("getCombinedActivity", () => {
     const result = await getCombinedActivity({ leetcode: "privateUser" }, { forceRefresh: true });
     expect(result.sources.leetcode.calendarSource).toBe("recent");
     expect(result.calendar).toEqual([
-      { date: "2026-12-05", count: 2, problemCount: 2, platforms: { leetcode: 2 } },
+      { date: "2026-12-05", count: 2, submissions: 2, problemCount: 2, platforms: { leetcode: 2 } },
     ]);
   });
   it("still loads a LeetCode profile when LeetCode refuses a private calendar", async () => {
@@ -141,7 +143,7 @@ describe("getCombinedActivity", () => {
 
     const result = await getCombinedActivity({ leetcode: "lcRetries" }, { forceRefresh: true });
     const byDate = Object.fromEntries(result.calendar.map((d) => [d.date, d]));
-    expect(byDate["2026-12-01"]).toMatchObject({ count: 5, problemCount: 1 });
+    expect(byDate["2026-12-01"]).toEqual({ date: "2026-12-01", count: 5, submissions: 5, problemCount: 1, platforms: { leetcode: 5 } });
     expect(byDate["2026-12-02"]).toMatchObject({ count: 6, problemCount: 2 });
   });
 });
